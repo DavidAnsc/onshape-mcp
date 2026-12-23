@@ -1,0 +1,22 @@
+[package]
+name = "onshape-mcp"
+version = "0.4.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+base64 = "0.22"
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+png = "0.18"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream", "gzip", "query"] }
+rmcp = { version = "3.17", default-features = false, features = ["server", "transport-io", "transport-streamable-http-server"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+tokio = { version = "1", features = ["rt", "macros", "net", "time", "sync", "signal", "fs", "io-util"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

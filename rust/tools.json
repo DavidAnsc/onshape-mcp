@@ -1,0 +1,3051 @@
+[
+ {
+  "name": "create_sketch_rectangle",
+  "description": "Create a rectangular sketch in a Part Studio with optional variable references",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio element ID"
+    },
+    "name": {
+     "type": "string",
+     "description": "Sketch name",
+     "default": "Sketch"
+    },
+    "plane": {
+     "type": "string",
+     "enum": [
+      "Front",
+      "Top",
+      "Right"
+     ],
+     "description": "Sketch plane",
+     "default": "Front"
+    },
+    "corner1": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 2,
+     "maxItems": 2,
+     "description": "First corner [x, y] in inches"
+    },
+    "corner2": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 2,
+     "maxItems": 2,
+     "description": "Second corner [x, y] in inches"
+    },
+    "variableWidth": {
+     "type": "string",
+     "description": "Optional variable name for width"
+    },
+    "variableHeight": {
+     "type": "string",
+     "description": "Optional variable name for height"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "corner1",
+    "corner2"
+   ]
+  }
+ },
+ {
+  "name": "create_extrude",
+  "description": "Create an extrude feature from a sketch",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio element ID"
+    },
+    "name": {
+     "type": "string",
+     "description": "Extrude name",
+     "default": "Extrude"
+    },
+    "sketchFeatureId": {
+     "type": "string",
+     "description": "ID of sketch to extrude"
+    },
+    "depth": {
+     "type": "number",
+     "description": "Extrude depth in inches"
+    },
+    "variableDepth": {
+     "type": "string",
+     "description": "Optional variable name for depth"
+    },
+    "operationType": {
+     "type": "string",
+     "enum": [
+      "NEW",
+      "ADD",
+      "REMOVE",
+      "INTERSECT"
+     ],
+     "description": "Extrude operation type",
+     "default": "NEW"
+    },
+    "oppositeDirection": {
+     "type": "boolean",
+     "description": "Extrude away from the sketch plane's default normal direction instead of along it",
+     "default": false
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "sketchFeatureId",
+    "depth"
+   ]
+  }
+ },
+ {
+  "name": "create_thicken",
+  "description": "Create a thicken feature from a sketch",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio element ID"
+    },
+    "name": {
+     "type": "string",
+     "description": "Thicken name",
+     "default": "Thicken"
+    },
+    "sketchFeatureId": {
+     "type": "string",
+     "description": "ID of sketch to thicken"
+    },
+    "thickness": {
+     "type": "number",
+     "description": "Thickness in inches"
+    },
+    "variableThickness": {
+     "type": "string",
+     "description": "Optional variable name for thickness"
+    },
+    "operationType": {
+     "type": "string",
+     "enum": [
+      "NEW",
+      "ADD",
+      "REMOVE",
+      "INTERSECT"
+     ],
+     "description": "Thicken operation type",
+     "default": "NEW"
+    },
+    "midplane": {
+     "type": "boolean",
+     "description": "Thicken symmetrically from sketch plane",
+     "default": false
+    },
+    "oppositeDirection": {
+     "type": "boolean",
+     "description": "Thicken in opposite direction",
+     "default": false
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "sketchFeatureId",
+    "thickness"
+   ]
+  }
+ },
+ {
+  "name": "create_variable_studio",
+  "description": "Create a new Variable Studio in a document. Variables defined there are shared across all Part Studios in the document and referenced in expressions as #variable_name.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "name": {
+     "type": "string",
+     "description": "Name for the new Variable Studio"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "name"
+   ]
+  }
+ },
+ {
+  "name": "get_variables",
+  "description": "Get all variables from a Variable Studio (variables are shared across the document and referenced as #name)",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Variable Studio element ID (create one with create_variable_studio)"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId"
+   ]
+  }
+ },
+ {
+  "name": "set_variable",
+  "description": "Set or update a variable in a Variable Studio, preserving the other variables. The type (LENGTH/ANGLE/ANY) is inferred from the expression's units",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Variable Studio element ID (create one with create_variable_studio)"
+    },
+    "name": {
+     "type": "string",
+     "description": "Variable name"
+    },
+    "expression": {
+     "type": "string",
+     "description": "Variable expression (e.g., '0.75 in')"
+    },
+    "description": {
+     "type": "string",
+     "description": "Optional variable description"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "name",
+    "expression"
+   ]
+  }
+ },
+ {
+  "name": "get_features",
+  "description": "Get all features from a Part Studio",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio element ID"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId"
+   ]
+  }
+ },
+ {
+  "name": "delete_feature",
+  "description": "Delete a feature from a Part Studio or Assembly, without checking the result. For several, use delete_features (Part Studio) or apply_assembly_changes (Assembly), which can undo.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio or Assembly element ID"
+    },
+    "featureId": {
+     "type": "string",
+     "description": "Feature ID to delete"
+    },
+    "elementType": {
+     "type": "string",
+     "enum": [
+      "PARTSTUDIO",
+      "ASSEMBLY"
+     ],
+     "description": "Type of element containing the feature",
+     "default": "PARTSTUDIO"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "featureId"
+   ]
+  }
+ },
+ {
+  "name": "list_documents",
+  "description": "List documents in your Onshape account with optional filtering and sorting",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "filterType": {
+     "type": "string",
+     "enum": [
+      "all",
+      "owned",
+      "created",
+      "shared"
+     ],
+     "description": "Filter documents by type",
+     "default": "all"
+    },
+    "sortBy": {
+     "type": "string",
+     "enum": [
+      "name",
+      "modifiedAt",
+      "createdAt"
+     ],
+     "description": "Sort field",
+     "default": "modifiedAt"
+    },
+    "sortOrder": {
+     "type": "string",
+     "enum": [
+      "asc",
+      "desc"
+     ],
+     "description": "Sort order",
+     "default": "desc"
+    },
+    "limit": {
+     "type": "integer",
+     "description": "Maximum number of documents to return",
+     "default": 20
+    }
+   }
+  }
+ },
+ {
+  "name": "search_documents",
+  "description": "Search for documents by name or description",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "query": {
+     "type": "string",
+     "description": "Search query string"
+    },
+    "limit": {
+     "type": "integer",
+     "description": "Maximum number of results",
+     "default": 20
+    }
+   },
+   "required": [
+    "query"
+   ]
+  }
+ },
+ {
+  "name": "get_document",
+  "description": "Get detailed information about a specific document",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    }
+   },
+   "required": [
+    "documentId"
+   ]
+  }
+ },
+ {
+  "name": "get_document_summary",
+  "description": "Get a comprehensive summary of a document including all workspaces and elements",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    }
+   },
+   "required": [
+    "documentId"
+   ]
+  }
+ },
+ {
+  "name": "find_part_studios",
+  "description": "Find Part Studio elements in a specific workspace, optionally filtered by name",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "namePattern": {
+     "type": "string",
+     "description": "Optional name pattern to filter by (case-insensitive)"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId"
+   ]
+  }
+ },
+ {
+  "name": "get_parts",
+  "description": "Get all parts from a Part Studio element",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio element ID"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId"
+   ]
+  }
+ },
+ {
+  "name": "get_elements",
+  "description": "Get all elements (Part Studios, Assemblies, etc.) in a workspace",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementType": {
+     "type": "string",
+     "description": "Optional filter by element type (e.g., 'PARTSTUDIO', 'ASSEMBLY')"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId"
+   ]
+  }
+ },
+ {
+  "name": "get_assembly",
+  "description": "Get assembly structure including instances and occurrences",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Assembly element ID"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId"
+   ]
+  }
+ },
+ {
+  "name": "create_document",
+  "description": "Create a new Onshape document",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string",
+     "description": "Name for the new document"
+    },
+    "description": {
+     "type": "string",
+     "description": "Optional description for the document"
+    },
+    "isPublic": {
+     "type": "boolean",
+     "description": "Whether the document should be public. Defaults to true: free Onshape accounts can only create public documents and get HTTP 409 otherwise",
+     "default": true
+    }
+   },
+   "required": [
+    "name"
+   ]
+  }
+ },
+ {
+  "name": "create_part_studio",
+  "description": "Create a new Part Studio in an existing document",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "name": {
+     "type": "string",
+     "description": "Name for the new Part Studio"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "name"
+   ]
+  }
+ },
+ {
+  "name": "create_assembly",
+  "description": "Create a new Assembly in an existing document",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "name": {
+     "type": "string",
+     "description": "Name for the new Assembly"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "name"
+   ]
+  }
+ },
+ {
+  "name": "add_assembly_instance",
+  "description": "Add a part or sub-assembly instance to an assembly",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Assembly element ID"
+    },
+    "partStudioElementId": {
+     "type": "string",
+     "description": "Element ID of the Part Studio or Assembly to instance"
+    },
+    "partId": {
+     "type": "string",
+     "description": "Optional specific part ID. If omitted, instances entire Part Studio."
+    },
+    "isAssembly": {
+     "type": "boolean",
+     "description": "Whether to instance an assembly (vs a part studio)",
+     "default": false
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "partStudioElementId"
+   ]
+  }
+ },
+ {
+  "name": "transform_instance",
+  "description": "Apply a RELATIVE transform to an assembly instance (inches and degrees). Note: fails on fixed/grounded instances — use get_assembly_positions to check the 'fixed' flag first.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Assembly element ID"
+    },
+    "instanceId": {
+     "type": "string",
+     "description": "Instance ID to transform"
+    },
+    "translateX": {
+     "type": "number",
+     "description": "X translation in inches",
+     "default": 0
+    },
+    "translateY": {
+     "type": "number",
+     "description": "Y translation in inches",
+     "default": 0
+    },
+    "translateZ": {
+     "type": "number",
+     "description": "Z translation in inches",
+     "default": 0
+    },
+    "rotateX": {
+     "type": "number",
+     "description": "X rotation in degrees",
+     "default": 0
+    },
+    "rotateY": {
+     "type": "number",
+     "description": "Y rotation in degrees",
+     "default": 0
+    },
+    "rotateZ": {
+     "type": "number",
+     "description": "Z rotation in degrees",
+     "default": 0
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "instanceId"
+   ]
+  }
+ },
+ {
+  "name": "create_fastened_mate",
+  "description": "Create a fastened (rigid) mate between two assembly instances. Requires face IDs from Part Studio body details to place mate connectors on specific faces. Optional offsets shift connectors from face centers (in the face's local XY plane + Z along normal).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Assembly element ID"
+    },
+    "name": {
+     "type": "string",
+     "description": "Mate name",
+     "default": "Fastened mate"
+    },
+    "firstInstanceId": {
+     "type": "string",
+     "description": "First instance ID"
+    },
+    "secondInstanceId": {
+     "type": "string",
+     "description": "Second instance ID"
+    },
+    "firstFaceId": {
+     "type": "string",
+     "description": "Face deterministic ID on the first instance (from body details)"
+    },
+    "secondFaceId": {
+     "type": "string",
+     "description": "Face deterministic ID on the second instance (from body details)"
+    },
+    "firstOffsetX": {
+     "type": "number",
+     "description": "First connector X offset from face center in inches",
+     "default": 0
+    },
+    "firstOffsetY": {
+     "type": "number",
+     "description": "First connector Y offset from face center in inches",
+     "default": 0
+    },
+    "firstOffsetZ": {
+     "type": "number",
+     "description": "First connector Z offset (along face normal) in inches",
+     "default": 0
+    },
+    "secondOffsetX": {
+     "type": "number",
+     "description": "Second connector X offset from face center in inches",
+     "default": 0
+    },
+    "secondOffsetY": {
+     "type": "number",
+     "description": "Second connector Y offset from face center in inches",
+     "default": 0
+    },
+    "secondOffsetZ": {
+     "type": "number",
+     "description": "Second connector Z offset (along face normal) in inches",
+     "default": 0
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "firstInstanceId",
+    "secondInstanceId",
+    "firstFaceId",
+    "secondFaceId"
+   ]
+  }
+ },
+ {
+  "name": "create_revolute_mate",
+  "description": "Create a revolute (rotation) mate between two assembly instances. The first instance rotates relative to the second around the mate connector Z-axis. Requires face IDs from Part Studio body details. Optional offsets shift connectors from face centers.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Assembly element ID"
+    },
+    "name": {
+     "type": "string",
+     "description": "Mate name",
+     "default": "Revolute mate"
+    },
+    "firstInstanceId": {
+     "type": "string",
+     "description": "First instance ID"
+    },
+    "secondInstanceId": {
+     "type": "string",
+     "description": "Second instance ID"
+    },
+    "firstFaceId": {
+     "type": "string",
+     "description": "Face deterministic ID on the first instance"
+    },
+    "secondFaceId": {
+     "type": "string",
+     "description": "Face deterministic ID on the second instance"
+    },
+    "minLimit": {
+     "type": "number",
+     "description": "Optional minimum rotation limit in degrees"
+    },
+    "maxLimit": {
+     "type": "number",
+     "description": "Optional maximum rotation limit in degrees"
+    },
+    "firstOffsetX": {
+     "type": "number",
+     "description": "First connector X offset in inches",
+     "default": 0
+    },
+    "firstOffsetY": {
+     "type": "number",
+     "description": "First connector Y offset in inches",
+     "default": 0
+    },
+    "firstOffsetZ": {
+     "type": "number",
+     "description": "First connector Z offset in inches",
+     "default": 0
+    },
+    "secondOffsetX": {
+     "type": "number",
+     "description": "Second connector X offset in inches",
+     "default": 0
+    },
+    "secondOffsetY": {
+     "type": "number",
+     "description": "Second connector Y offset in inches",
+     "default": 0
+    },
+    "secondOffsetZ": {
+     "type": "number",
+     "description": "Second connector Z offset in inches",
+     "default": 0
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "firstInstanceId",
+    "secondInstanceId",
+    "firstFaceId",
+    "secondFaceId"
+   ]
+  }
+ },
+ {
+  "name": "create_slider_mate",
+  "description": "Create a slider (linear motion) mate between two assembly instances. The first instance slides relative to the second — positive travel moves the first instance along the face normal direction away from the second. Swap instance order to reverse slide direction. Requires face IDs from Part Studio body details. Optional offsets shift connectors from face centers.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Assembly element ID"
+    },
+    "name": {
+     "type": "string",
+     "description": "Mate name",
+     "default": "Slider mate"
+    },
+    "firstInstanceId": {
+     "type": "string",
+     "description": "First instance ID"
+    },
+    "secondInstanceId": {
+     "type": "string",
+     "description": "Second instance ID"
+    },
+    "firstFaceId": {
+     "type": "string",
+     "description": "Face deterministic ID on the first instance"
+    },
+    "secondFaceId": {
+     "type": "string",
+     "description": "Face deterministic ID on the second instance"
+    },
+    "minLimit": {
+     "type": "number",
+     "description": "Optional minimum travel limit in inches"
+    },
+    "maxLimit": {
+     "type": "number",
+     "description": "Optional maximum travel limit in inches"
+    },
+    "firstOffsetX": {
+     "type": "number",
+     "description": "First connector X offset in inches",
+     "default": 0
+    },
+    "firstOffsetY": {
+     "type": "number",
+     "description": "First connector Y offset in inches",
+     "default": 0
+    },
+    "firstOffsetZ": {
+     "type": "number",
+     "description": "First connector Z offset in inches",
+     "default": 0
+    },
+    "secondOffsetX": {
+     "type": "number",
+     "description": "Second connector X offset in inches",
+     "default": 0
+    },
+    "secondOffsetY": {
+     "type": "number",
+     "description": "Second connector Y offset in inches",
+     "default": 0
+    },
+    "secondOffsetZ": {
+     "type": "number",
+     "description": "Second connector Z offset in inches",
+     "default": 0
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "firstInstanceId",
+    "secondInstanceId",
+    "firstFaceId",
+    "secondFaceId"
+   ]
+  }
+ },
+ {
+  "name": "create_cylindrical_mate",
+  "description": "Create a cylindrical (slide + rotate) mate between two assembly instances. The first instance slides and rotates relative to the second along the mate connector Z-axis. Requires face IDs from Part Studio body details. Optional offsets shift connectors from face centers.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Assembly element ID"
+    },
+    "name": {
+     "type": "string",
+     "description": "Mate name",
+     "default": "Cylindrical mate"
+    },
+    "firstInstanceId": {
+     "type": "string",
+     "description": "First instance ID"
+    },
+    "secondInstanceId": {
+     "type": "string",
+     "description": "Second instance ID"
+    },
+    "firstFaceId": {
+     "type": "string",
+     "description": "Face deterministic ID on the first instance"
+    },
+    "secondFaceId": {
+     "type": "string",
+     "description": "Face deterministic ID on the second instance"
+    },
+    "minLimit": {
+     "type": "number",
+     "description": "Optional minimum axial travel limit in inches"
+    },
+    "maxLimit": {
+     "type": "number",
+     "description": "Optional maximum axial travel limit in inches"
+    },
+    "firstOffsetX": {
+     "type": "number",
+     "description": "First connector X offset in inches",
+     "default": 0
+    },
+    "firstOffsetY": {
+     "type": "number",
+     "description": "First connector Y offset in inches",
+     "default": 0
+    },
+    "firstOffsetZ": {
+     "type": "number",
+     "description": "First connector Z offset in inches",
+     "default": 0
+    },
+    "secondOffsetX": {
+     "type": "number",
+     "description": "Second connector X offset in inches",
+     "default": 0
+    },
+    "secondOffsetY": {
+     "type": "number",
+     "description": "Second connector Y offset in inches",
+     "default": 0
+    },
+    "secondOffsetZ": {
+     "type": "number",
+     "description": "Second connector Z offset in inches",
+     "default": 0
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "firstInstanceId",
+    "secondInstanceId",
+    "firstFaceId",
+    "secondFaceId"
+   ]
+  }
+ },
+ {
+  "name": "create_mate_connector",
+  "description": "Create an explicit mate connector on a face of an assembly instance. The connector is placed at the face center with its Z-axis along the face normal. Offsets are in the connector's LOCAL coordinate system (X/Y in-plane, Z along normal). Flipping the Z-axis also reverses the other axes via the right-hand rule, which affects how offset translations map to world space.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Assembly element ID"
+    },
+    "instanceId": {
+     "type": "string",
+     "description": "Instance ID to attach the connector to"
+    },
+    "faceId": {
+     "type": "string",
+     "description": "Face deterministic ID (from Part Studio body details)"
+    },
+    "name": {
+     "type": "string",
+     "description": "Mate connector name",
+     "default": "Mate connector"
+    },
+    "flipPrimary": {
+     "type": "boolean",
+     "description": "Flip the primary (Z) axis direction",
+     "default": false
+    },
+    "secondaryAxisType": {
+     "type": "string",
+     "enum": [
+      "PLUS_X",
+      "PLUS_Y",
+      "MINUS_X",
+      "MINUS_Y"
+     ],
+     "description": "Reorient secondary axis",
+     "default": "PLUS_X"
+    },
+    "offsetX": {
+     "type": "number",
+     "description": "X offset from face center in inches",
+     "default": 0
+    },
+    "offsetY": {
+     "type": "number",
+     "description": "Y offset from face center in inches",
+     "default": 0
+    },
+    "offsetZ": {
+     "type": "number",
+     "description": "Z offset (along face normal) from face center in inches",
+     "default": 0
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "instanceId",
+    "faceId"
+   ]
+  }
+ },
+ {
+  "name": "create_sketch_circle",
+  "description": "Create a circular sketch on a standard plane",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio element ID"
+    },
+    "name": {
+     "type": "string",
+     "description": "Sketch name",
+     "default": "Sketch"
+    },
+    "plane": {
+     "type": "string",
+     "enum": [
+      "Front",
+      "Top",
+      "Right"
+     ],
+     "description": "Sketch plane",
+     "default": "Front"
+    },
+    "centerX": {
+     "type": "number",
+     "description": "Center X in inches",
+     "default": 0
+    },
+    "centerY": {
+     "type": "number",
+     "description": "Center Y in inches",
+     "default": 0
+    },
+    "radius": {
+     "type": "number",
+     "description": "Radius in inches"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "radius"
+   ]
+  }
+ },
+ {
+  "name": "create_sketch_line",
+  "description": "Create a line sketch on a standard plane",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio element ID"
+    },
+    "name": {
+     "type": "string",
+     "description": "Sketch name",
+     "default": "Sketch"
+    },
+    "plane": {
+     "type": "string",
+     "enum": [
+      "Front",
+      "Top",
+      "Right"
+     ],
+     "description": "Sketch plane",
+     "default": "Front"
+    },
+    "startPoint": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 2,
+     "maxItems": 2,
+     "description": "Start point [x, y] in inches"
+    },
+    "endPoint": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 2,
+     "maxItems": 2,
+     "description": "End point [x, y] in inches"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "startPoint",
+    "endPoint"
+   ]
+  }
+ },
+ {
+  "name": "create_sketch_arc",
+  "description": "Create an arc sketch on a standard plane",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio element ID"
+    },
+    "name": {
+     "type": "string",
+     "description": "Sketch name",
+     "default": "Sketch"
+    },
+    "plane": {
+     "type": "string",
+     "enum": [
+      "Front",
+      "Top",
+      "Right"
+     ],
+     "description": "Sketch plane",
+     "default": "Front"
+    },
+    "centerX": {
+     "type": "number",
+     "description": "Center X in inches",
+     "default": 0
+    },
+    "centerY": {
+     "type": "number",
+     "description": "Center Y in inches",
+     "default": 0
+    },
+    "radius": {
+     "type": "number",
+     "description": "Radius in inches"
+    },
+    "startAngle": {
+     "type": "number",
+     "description": "Start angle in degrees (0 = positive X)",
+     "default": 0
+    },
+    "endAngle": {
+     "type": "number",
+     "description": "End angle in degrees",
+     "default": 180
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "radius"
+   ]
+  }
+ },
+ {
+  "name": "create_fillet",
+  "description": "Create a fillet (rounded edge) on one or more edges",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio element ID"
+    },
+    "name": {
+     "type": "string",
+     "description": "Fillet name",
+     "default": "Fillet"
+    },
+    "radius": {
+     "type": "number",
+     "description": "Fillet radius in inches"
+    },
+    "edgeIds": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Deterministic IDs of edges to fillet"
+    },
+    "variableRadius": {
+     "type": "string",
+     "description": "Optional variable name for radius"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "radius",
+    "edgeIds"
+   ]
+  }
+ },
+ {
+  "name": "create_chamfer",
+  "description": "Create a chamfer (beveled edge) on one or more edges",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio element ID"
+    },
+    "name": {
+     "type": "string",
+     "description": "Chamfer name",
+     "default": "Chamfer"
+    },
+    "distance": {
+     "type": "number",
+     "description": "Chamfer distance in inches"
+    },
+    "edgeIds": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Deterministic IDs of edges to chamfer"
+    },
+    "variableDistance": {
+     "type": "string",
+     "description": "Optional variable name for distance"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "distance",
+    "edgeIds"
+   ]
+  }
+ },
+ {
+  "name": "create_revolve",
+  "description": "Create a revolve feature by rotating a sketch around an axis",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio element ID"
+    },
+    "name": {
+     "type": "string",
+     "description": "Revolve name",
+     "default": "Revolve"
+    },
+    "sketchFeatureId": {
+     "type": "string",
+     "description": "ID of sketch to revolve"
+    },
+    "axis": {
+     "type": "string",
+     "enum": [
+      "X",
+      "Y",
+      "Z"
+     ],
+     "description": "Axis of revolution",
+     "default": "Y"
+    },
+    "angle": {
+     "type": "number",
+     "description": "Revolve angle in degrees",
+     "default": 360
+    },
+    "operationType": {
+     "type": "string",
+     "enum": [
+      "NEW",
+      "ADD",
+      "REMOVE",
+      "INTERSECT"
+     ],
+     "description": "Revolve operation type",
+     "default": "NEW"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "sketchFeatureId"
+   ]
+  }
+ },
+ {
+  "name": "create_linear_pattern",
+  "description": "Create a linear pattern of features",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio element ID"
+    },
+    "name": {
+     "type": "string",
+     "description": "Pattern name",
+     "default": "Linear pattern"
+    },
+    "featureIds": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Feature IDs to pattern"
+    },
+    "distance": {
+     "type": "number",
+     "description": "Distance between instances in inches"
+    },
+    "count": {
+     "type": "integer",
+     "description": "Total number of instances",
+     "default": 2
+    },
+    "direction": {
+     "type": "string",
+     "enum": [
+      "X",
+      "Y",
+      "Z"
+     ],
+     "description": "Pattern direction axis",
+     "default": "X"
+    },
+    "reapplyFeatures": {
+     "type": "boolean",
+     "description": "Re-run the patterned features per instance (Onshape's 'Reapply features'). Turn on if the pattern fails with PATTERN_SWITCH_TO_PER_INSTANCE because the patterned body was later filleted, chamfered or booleaned",
+     "default": false
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "featureIds",
+    "distance"
+   ]
+  }
+ },
+ {
+  "name": "create_circular_pattern",
+  "description": "Create a circular pattern of features around an axis",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio element ID"
+    },
+    "name": {
+     "type": "string",
+     "description": "Pattern name",
+     "default": "Circular pattern"
+    },
+    "featureIds": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Feature IDs to pattern"
+    },
+    "count": {
+     "type": "integer",
+     "description": "Total number of instances"
+    },
+    "angle": {
+     "type": "number",
+     "description": "Total angle spread in degrees",
+     "default": 360
+    },
+    "axis": {
+     "type": "string",
+     "enum": [
+      "X",
+      "Y",
+      "Z"
+     ],
+     "description": "Pattern axis",
+     "default": "Z"
+    },
+    "reapplyFeatures": {
+     "type": "boolean",
+     "description": "Re-run the patterned features per instance (Onshape's 'Reapply features'). Turn on if the pattern fails with PATTERN_SWITCH_TO_PER_INSTANCE because the patterned body was later filleted, chamfered or booleaned",
+     "default": false
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "featureIds",
+    "count"
+   ]
+  }
+ },
+ {
+  "name": "create_boolean",
+  "description": "Perform a boolean operation (union, subtract, intersect) on bodies",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio element ID"
+    },
+    "name": {
+     "type": "string",
+     "description": "Boolean name",
+     "default": "Boolean"
+    },
+    "booleanType": {
+     "type": "string",
+     "enum": [
+      "UNION",
+      "SUBTRACT",
+      "INTERSECT"
+     ],
+     "description": "Boolean operation type"
+    },
+    "toolBodyIds": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Deterministic IDs of tool bodies"
+    },
+    "targetBodyIds": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Deterministic IDs of target bodies (for SUBTRACT/INTERSECT)"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "booleanType",
+    "toolBodyIds"
+   ]
+  }
+ },
+ {
+  "name": "eval_featurescript",
+  "description": "Evaluate a FeatureScript expression in a Part Studio (read-only, for querying geometry)",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio element ID"
+    },
+    "script": {
+     "type": "string",
+     "description": "FeatureScript lambda expression to evaluate"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "script"
+   ]
+  }
+ },
+ {
+  "name": "get_bounding_box",
+  "description": "Get the tight bounding box of all parts in a Part Studio",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio element ID"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId"
+   ]
+  }
+ },
+ {
+  "name": "export_part_studio",
+  "description": "Start exporting a Part Studio to STL (in millimeters), STEP, or other format. Then save the file with download_export",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio element ID"
+    },
+    "format": {
+     "type": "string",
+     "enum": [
+      "STL",
+      "STEP",
+      "PARASOLID",
+      "GLTF",
+      "OBJ"
+     ],
+     "description": "Export format",
+     "default": "STL"
+    },
+    "partId": {
+     "type": "string",
+     "description": "Optional specific part ID to export"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId"
+   ]
+  }
+ },
+ {
+  "name": "export_assembly",
+  "description": "Start exporting an Assembly to STL (in millimeters), STEP, or other format. Then save the file with download_export",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Assembly element ID"
+    },
+    "format": {
+     "type": "string",
+     "enum": [
+      "STL",
+      "STEP",
+      "GLTF"
+     ],
+     "description": "Export format",
+     "default": "STL"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId"
+   ]
+  }
+ },
+ {
+  "name": "capture_part_studio_screenshot",
+  "description": "Render a shaded-view screenshot of a Part Studio's current geometry (for visual verification)",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio element ID"
+    },
+    "view": {
+     "type": "string",
+     "description": "iso/isometric, a named view (top/bottom/front/back/left/right), or a raw 12-number view matrix",
+     "default": "iso"
+    },
+    "outputWidth": {
+     "type": "integer",
+     "description": "Image width in pixels",
+     "default": 800
+    },
+    "outputHeight": {
+     "type": "integer",
+     "description": "Image height in pixels",
+     "default": 600
+    },
+    "showAllParts": {
+     "type": "boolean",
+     "description": "Show all parts regardless of visibility settings",
+     "default": true
+    },
+    "outputPath": {
+     "type": "string",
+     "description": "Optional local file path to also save the PNG to"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId"
+   ]
+  }
+ },
+ {
+  "name": "capture_assembly_screenshot",
+  "description": "Render a shaded-view screenshot of an Assembly's current geometry (for visual verification)",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Assembly element ID"
+    },
+    "view": {
+     "type": "string",
+     "description": "iso/isometric, a named view (top/bottom/front/back/left/right), or a raw 12-number view matrix",
+     "default": "iso"
+    },
+    "outputWidth": {
+     "type": "integer",
+     "description": "Image width in pixels",
+     "default": 800
+    },
+    "outputHeight": {
+     "type": "integer",
+     "description": "Image height in pixels",
+     "default": 600
+    },
+    "showAllParts": {
+     "type": "boolean",
+     "description": "Show all parts regardless of visibility settings",
+     "default": true
+    },
+    "outputPath": {
+     "type": "string",
+     "description": "Optional local file path to also save the PNG to"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId"
+   ]
+  }
+ },
+ {
+  "name": "check_assembly_interference",
+  "description": "Check for overlapping/interfering parts in an assembly, including inside subassemblies, using bounding box detection. Returns which parts overlap and by how much, and names any part it could not check. Bounding boxes of hollow, round or tilted parts overlap a lot without touching: set exact to intersect the real shapes instead.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Assembly element ID"
+    },
+    "exact": {
+     "type": "boolean",
+     "description": "Find true overlaps from the parts' real shapes. Slower, with an extra request per Part Studio",
+     "default": false
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId"
+   ]
+  }
+ },
+ {
+  "name": "get_assembly_positions",
+  "description": "Get positions, rotations, sizes, and world-space bounds of every part in an assembly, including those inside subassemblies (in inches and degrees). To check whether an edit moved anything, use compare_assembly.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Assembly element ID"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId"
+   ]
+  }
+ },
+ {
+  "name": "set_instance_position",
+  "description": "Set an instance to an ABSOLUTE position in inches (unlike transform_instance which is relative). Resets rotation to identity. Note: fails on fixed/grounded instances (API returns 400).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Assembly element ID"
+    },
+    "instanceId": {
+     "type": "string",
+     "description": "Instance ID to position"
+    },
+    "x": {
+     "type": "number",
+     "description": "Absolute X position in inches"
+    },
+    "y": {
+     "type": "number",
+     "description": "Absolute Y position in inches"
+    },
+    "z": {
+     "type": "number",
+     "description": "Absolute Z position in inches"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "instanceId",
+    "x",
+    "y",
+    "z"
+   ]
+  }
+ },
+ {
+  "name": "align_instance_to_face",
+  "description": "Position source instance flush against a face of target instance. Faces: front (min Y), back (max Y), left (min X), right (max X), bottom (min Z), top (max Z). Only moves the perpendicular axis; other axes stay unchanged.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Assembly element ID"
+    },
+    "sourceInstanceId": {
+     "type": "string",
+     "description": "Instance ID to move"
+    },
+    "targetInstanceId": {
+     "type": "string",
+     "description": "Instance ID to align against"
+    },
+    "face": {
+     "type": "string",
+     "enum": [
+      "front",
+      "back",
+      "left",
+      "right",
+      "top",
+      "bottom"
+     ],
+     "description": "Face of target to align source against"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "sourceInstanceId",
+    "targetInstanceId",
+    "face"
+   ]
+  }
+ },
+ {
+  "name": "get_body_details",
+  "description": "Get face-level geometry details for all parts in a Part Studio. Returns face deterministic IDs, surface types (PLANE, CYLINDER, etc.), and for planar faces: normal vectors and origin points. Use face IDs with mate connector tools.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio element ID"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId"
+   ]
+  }
+ },
+ {
+  "name": "get_assembly_features",
+  "description": "Get all features (mates, mate connectors, etc.) from an assembly with their current state (OK, ERROR, SUPPRESSED). Useful for inspecting existing mates and debugging assembly issues.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Assembly element ID"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId"
+   ]
+  }
+ },
+ {
+  "name": "get_face_coordinate_system",
+  "description": "Query the true outward-facing coordinate system for a face on an assembly instance. Returns the guaranteed outward normal (Z-axis), tangent axes (X/Y), and origin. More reliable than body details normals. Use this to verify face orientations before creating mates.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Assembly element ID"
+    },
+    "instanceId": {
+     "type": "string",
+     "description": "Instance ID containing the face"
+    },
+    "faceId": {
+     "type": "string",
+     "description": "Face deterministic ID (from body details)"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "instanceId",
+    "faceId"
+   ]
+  }
+ },
+ {
+  "name": "get_feature_outline",
+  "description": "Short, readable list of a Part Studio's features in tree order: name, type, ID, dimensions, which sketches or features each one uses, and which parts it made holes or other faces on (only faces still there in the finished model). Start here before renaming or editing features, then use explain_feature on any that are still unclear; get_features returns the full raw JSON instead.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio element ID"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId"
+   ]
+  }
+ },
+ {
+  "name": "get_assembly_outline",
+  "description": "Short, readable outline of an assembly: instances with IDs (standard hardware such as bolts and nuts listed separately, copies together), the group each is in, and which parts every mate connects. Start here before grouping or renaming.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Assembly element ID"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId"
+   ]
+  }
+ },
+ {
+  "name": "rename_features",
+  "description": "Rename existing features in a Part Studio (sketches, extrudes, holes...) or groups and mate connectors in an Assembly. Only the names change. Up to 25 per call. Most mates can't be renamed: Onshape's API would break them, so they are refused and left untouched. A name containing '#', such as '#featureName', is generated by Onshape and renaming replaces it with fixed text. Variables ('###name = #value') are refused. To rename many things in a Part Studio, use apply_renames, which checks and can undo.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio or Assembly element ID"
+    },
+    "elementType": {
+     "type": "string",
+     "enum": [
+      "PARTSTUDIO",
+      "ASSEMBLY"
+     ],
+     "description": "Type of element containing the feature",
+     "default": "PARTSTUDIO"
+    },
+    "renames": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 25,
+     "items": {
+      "type": "object",
+      "properties": {
+       "featureId": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "required": [
+       "featureId",
+       "name"
+      ]
+     },
+     "description": "Features to rename and their new names"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "renames"
+   ]
+  }
+ },
+ {
+  "name": "edit_feature",
+  "description": "Change dimensions or options of an existing feature without recreating it, e.g. an extrude's depth. Get parameter IDs from get_feature_outline. Can't change which geometry is selected, edit sketch entities, or edit most mates.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio or Assembly element ID"
+    },
+    "elementType": {
+     "type": "string",
+     "enum": [
+      "PARTSTUDIO",
+      "ASSEMBLY"
+     ],
+     "description": "Type of element containing the feature",
+     "default": "PARTSTUDIO"
+    },
+    "featureId": {
+     "type": "string",
+     "description": "Feature ID to edit"
+    },
+    "parameters": {
+     "type": "object",
+     "minProperties": 1,
+     "description": "New values by parameter ID. Dimensions are expressions with units, e.g. {\"depth\": \"12 mm\"} or {\"depth\": \"#height / 2\"}"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "featureId",
+    "parameters"
+   ]
+  }
+ },
+ {
+  "name": "rename_item",
+  "description": "Rename a document, a tab (Part Studio, Assembly...) or a part. Renaming a part also renames its instances in assemblies in the same document.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "itemType": {
+     "type": "string",
+     "enum": [
+      "DOCUMENT",
+      "TAB",
+      "PART"
+     ],
+     "description": "What to rename"
+    },
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID (TAB and PART)"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Tab to rename, or the Part Studio containing the part"
+    },
+    "partId": {
+     "type": "string",
+     "description": "Part ID (PART only)"
+    },
+    "name": {
+     "type": "string",
+     "minLength": 1,
+     "description": "New name"
+    }
+   },
+   "required": [
+    "itemType",
+    "documentId",
+    "name"
+   ]
+  }
+ },
+ {
+  "name": "create_group",
+  "description": "Create a named group of instances in an assembly, e.g. a set of bolts and nuts. This is Onshape's Group mate: members are locked in their current positions relative to each other, so only group things that don't move against each other. It appears in the mate list, not as a folder in the instance list (the API can't make folders).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Assembly element ID"
+    },
+    "name": {
+     "type": "string",
+     "minLength": 1,
+     "description": "Group name"
+    },
+    "instanceIds": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Top-level instance IDs to group",
+     "minItems": 2
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "name",
+    "instanceIds"
+   ]
+  }
+ },
+ {
+  "name": "update_group",
+  "description": "Add instances to an existing group, or remove them from it. Rename a group with rename_features and delete it with delete_feature (both with elementType ASSEMBLY).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Assembly element ID"
+    },
+    "groupId": {
+     "type": "string",
+     "description": "Feature ID of the group"
+    },
+    "add": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Top-level instance IDs to add"
+    },
+    "remove": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Top-level instance IDs to remove"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "groupId"
+   ]
+  }
+ },
+ {
+  "name": "capture_section_screenshot",
+  "description": "Screenshot of a Part Studio or Assembly cut open by a section, or with some parts hidden, to see or check what is inside. To hide parts, e.g. the tube around an assembly, give hide, alone or with a section. For a section, either give a plane, or give namedView to use a section the user applied in Onshape: a section on their screen can only be read once it is saved as a named view, so ask them to do that. The side facing the viewer is removed and cut material is hatched. Doesn't change the model. Drawn by this server, so shading differs slightly from the other screenshot tools.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio or Assembly element ID"
+    },
+    "elementType": {
+     "type": "string",
+     "enum": [
+      "PARTSTUDIO",
+      "ASSEMBLY"
+     ],
+     "description": "Type of element to capture",
+     "default": "PARTSTUDIO"
+    },
+    "plane": {
+     "type": "string",
+     "enum": [
+      "Right",
+      "Front",
+      "Top"
+     ],
+     "description": "Cut parallel to this default plane. Not used with namedView"
+    },
+    "position": {
+     "type": "number",
+     "description": "Where to cut, in inches: the X coordinate for Right, Y for Front, Z for Top. Leave out to cut through the middle of the model"
+    },
+    "namedView": {
+     "type": "string",
+     "description": "Name of a saved view with a section applied"
+    },
+    "hide": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Parts to leave out of the picture: part IDs in a Part Studio, or instance IDs in an Assembly. For a part inside a subassembly, give the whole ID from get_assembly_positions, e.g. 'M1 > M2'"
+    },
+    "view": {
+     "type": "string",
+     "description": "iso/isometric, front/back/left/right/top/bottom, or a raw 12-number view matrix. Defaults to the saved camera direction with namedView, else iso"
+    },
+    "outputWidth": {
+     "type": "integer",
+     "description": "Image width in pixels",
+     "default": 800,
+     "minimum": 1,
+     "maximum": 2000
+    },
+    "outputHeight": {
+     "type": "integer",
+     "description": "Image height in pixels",
+     "default": 600,
+     "minimum": 1,
+     "maximum": 2000
+    },
+    "showAllParts": {
+     "type": "boolean",
+     "description": "Show assembly instances even if they are hidden",
+     "default": true
+    },
+    "outputPath": {
+     "type": "string",
+     "description": "Optional local file path to also save the PNG to"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId"
+   ]
+  }
+ },
+ {
+  "name": "compare_assembly",
+  "description": "Prove what moved in an assembly between two moments: compares the position and rotation of every part, including those in subassemblies, and lists parts added or removed and mates that newly broke. Call it without 'before' ahead of an edit to get the current state's ID, then again with that ID afterwards. If you didn't, the same call lists recent edits, and Onshape can still compare against any of them. Doesn't change the model.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Assembly element ID"
+    },
+    "before": {
+     "type": "string",
+     "description": "State ID (microversion) to compare from. Leave out to get IDs"
+    },
+    "after": {
+     "type": "string",
+     "description": "State ID to compare to. Defaults to the assembly as it is now"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId"
+   ]
+  }
+ },
+ {
+  "name": "create_version",
+  "description": "Save the whole document as a named version, a restore point to make before big edits. The user can restore it from Onshape's version history. Also returns the state ID to pass to compare_assembly as 'before'. Versions are permanent: Onshape can't delete them, so make one per piece of work, not per edit.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "name": {
+     "type": "string",
+     "minLength": 1,
+     "description": "Version name, e.g. 'Before replacing mates'"
+    },
+    "description": {
+     "type": "string",
+     "description": "Optional longer note"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "name"
+   ]
+  }
+ },
+ {
+  "name": "apply_assembly_changes",
+  "description": "Safely create groups, delete mates, connectors or groups, and delete, suppress or unsuppress instances (such as leftover nuts) in an assembly, all in one call. Use this instead of repeated create_group and delete_feature calls, e.g. to swap mates for groups. Also delete the mates between members of a new group, or Onshape gives the group an error, and the mates that hold an instance you delete. If a step fails, any other part moves, or another mate breaks, the assembly is put back as it was and the result says which step caused it. Set checkOnly to see the warnings without changing anything.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Assembly element ID"
+    },
+    "createGroups": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "minLength": 1
+       },
+       "instanceIds": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        },
+        "minItems": 1,
+        "description": "Top-level instance IDs to lock together"
+       }
+      },
+      "required": [
+       "name",
+       "instanceIds"
+      ]
+     },
+     "description": "Groups to create"
+    },
+    "deleteFeatureIds": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "IDs of mates, mate connectors or groups to delete"
+    },
+    "deleteInstanceIds": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Top-level instance IDs to delete"
+    },
+    "suppressInstanceIds": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Top-level instance IDs to suppress"
+    },
+    "unsuppressInstanceIds": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Top-level instance IDs to unsuppress"
+    },
+    "checkOnly": {
+     "type": "boolean",
+     "description": "Only check the request and report warnings",
+     "default": false
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId"
+   ]
+  }
+ },
+ {
+  "name": "explain_feature",
+  "description": "Explain what one Part Studio feature really does, e.g. what 'Extrude 7' is, by comparing the model just before and just after it: which parts it creates, cuts, adds to, moves or removes, how much and where, and the holes and faces it makes. Works for any feature type and doesn't move the rollback bar. For a quick look at every feature at once, use get_feature_outline first.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio element ID"
+    },
+    "featureId": {
+     "type": "string",
+     "description": "Feature ID, from get_feature_outline"
+    },
+    "sectionView": {
+     "type": "boolean",
+     "description": "Also return a picture of the finished parts, cut open where the feature worked, with the faces it made in orange",
+     "default": false
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "featureId"
+   ]
+  }
+ },
+ {
+  "name": "apply_renames",
+  "description": "Safely rename features, parts and the tab itself in one Part Studio, all in one call (up to 40 names). Use this instead of repeated rename_features and rename_item calls. Refuses the whole call if any ID is wrong. Afterwards it checks that no part changed and no feature broke, and puts the old names back if a step fails. Use checkOnly first to get the old -> new list and warnings about duplicate names without changing anything. Variables can't be renamed.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio element ID"
+    },
+    "features": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "featureId": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "required": [
+       "featureId",
+       "name"
+      ]
+     },
+     "description": "Features to rename, by feature ID"
+    },
+    "parts": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "partId": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "required": [
+       "partId",
+       "name"
+      ]
+     },
+     "description": "Parts to rename, by part ID. Also renames their instances in assemblies in the same document"
+    },
+    "tabName": {
+     "type": "string",
+     "minLength": 1,
+     "description": "New name for the Part Studio's tab"
+    },
+    "checkOnly": {
+     "type": "boolean",
+     "description": "Only check the request and show what would change",
+     "default": false
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId"
+   ]
+  }
+ },
+ {
+  "name": "get_part_outline",
+  "description": "Readable list of a Part Studio's parts, to work out what each one is before naming it: size, volume, holes and faces, the features that shaped it, and which assemblies in the document use it, how many copies and what it is mated or grouped with. Features that leave no faces of their own, such as moves, aren't listed; use explain_feature for those. Makes one request per assembly in the document.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio element ID"
+    },
+    "includeAssemblies": {
+     "type": "boolean",
+     "description": "Also say where each part is used. Turn off to save requests",
+     "default": true
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId"
+   ]
+  }
+ },
+ {
+  "name": "capture_highlighted_screenshot",
+  "description": "Screenshot of a Part Studio with chosen parts and features each in their own color and everything else light gray, plus a legend. Use it to see what several unclear parts or features are before naming them. A feature is shown by the faces it made. Give a plane to cut the model open and see inside. Doesn't change the model. Drawn by this server, so shading differs slightly from the other screenshot tools.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio element ID"
+    },
+    "itemIds": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "minItems": 1,
+     "maxItems": 8,
+     "description": "IDs of the parts and features to color, from get_part_outline or get_feature_outline"
+    },
+    "view": {
+     "type": "string",
+     "description": "iso/isometric, front/back/left/right/top/bottom, or a raw 12-number view matrix",
+     "default": "iso"
+    },
+    "plane": {
+     "type": "string",
+     "enum": [
+      "Right",
+      "Front",
+      "Top"
+     ],
+     "description": "Cut the model open parallel to this default plane"
+    },
+    "position": {
+     "type": "number",
+     "description": "Where to cut, in inches: the X coordinate for Right, Y for Front, Z for Top. Leave out to cut through the middle of the model"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "itemIds"
+   ]
+  }
+ },
+ {
+  "name": "get_mass_properties",
+  "description": "Mass and center of gravity of an Assembly or Part Studio, e.g. for a rocket's stability check. Every part needs a material set in Onshape first: parts without one are named, and the result is then marked INCOMPLETE and must not be relied on. Positions are measured from the assembly's or Part Studio's origin.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Assembly or Part Studio element ID"
+    },
+    "elementType": {
+     "type": "string",
+     "enum": [
+      "ASSEMBLY",
+      "PARTSTUDIO"
+     ],
+     "description": "Type of element to measure",
+     "default": "ASSEMBLY"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId"
+   ]
+  }
+ },
+ {
+  "name": "check_hole_fit",
+  "description": "Compare every screw, bolt and nut in an assembly, including subassemblies, with the holes it sits in. Finds holes too small for the screw to pass through, such as 2.9 mm for M3, tight or off-center ones, and fasteners with no hole. Sizes are judged by ISO 273 for M1.6 to M12, and approximately for others. Makes one request per Part Studio. Doesn't change the model.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Assembly element ID"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId"
+   ]
+  }
+ },
+ {
+  "name": "insert_hardware",
+  "description": "Copy a screw, bolt or nut that is already placed correctly in an assembly into other holes like the one it is in. Leave out holes to list the empty ones with the same diameter and depth, without changing anything. Copies sit the same way as the original and are locked to their part with a group. If another part moves or something breaks, the assembly is put back as it was. It can't insert a new kind of hardware, so the user has to insert the first one of each size and length in Onshape.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Assembly element ID"
+    },
+    "copyInstanceId": {
+     "type": "string",
+     "description": "Top-level instance ID of the screw or nut to copy"
+    },
+    "holes": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "partPath": {
+        "type": "string",
+        "description": "Part with the hole, exactly as this tool lists it"
+       },
+       "faceId": {
+        "type": "string",
+        "description": "Hole's face ID"
+       }
+      },
+      "required": [
+       "partPath",
+       "faceId"
+      ]
+     },
+     "minItems": 1,
+     "description": "Holes to fill. Leave out to only list them"
+    },
+    "flip": {
+     "type": "boolean",
+     "description": "Turn the copies around, if they would go in backwards",
+     "default": false
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "copyInstanceId"
+   ]
+  }
+ },
+ {
+  "name": "download_export",
+  "description": "Save the file from export_part_studio or export_assembly, e.g. for a 3D printer. Waits up to a minute for the export to finish; if it needs longer, call this again with the same translationId. Never overwrites a file. The file is saved on the computer this server runs on.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "translationId": {
+     "type": "string",
+     "description": "Translation ID that the export tool returned"
+    },
+    "outputPath": {
+     "type": "string",
+     "description": "Absolute path to save to, including the file name, e.g. ~/Downloads/lid.stl. Its folder must exist"
+    }
+   },
+   "required": [
+    "translationId",
+    "outputPath"
+   ]
+  }
+ },
+ {
+  "name": "delete_features",
+  "description": "Safely delete several features from a Part Studio in one call (up to 40). Refuses if a feature that stays uses one of them. If a deletion fails or a remaining feature breaks, the Part Studio is put back as it was. Says which parts changed or disappeared. Use checkOnly to see what depends on them without changing anything. In an assembly, use apply_assembly_changes instead.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio element ID"
+    },
+    "featureIds": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "minItems": 1,
+     "description": "IDs of the features to delete, from get_feature_outline"
+    },
+    "checkOnly": {
+     "type": "boolean",
+     "description": "Only check the request and show what would be deleted",
+     "default": false
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "featureIds"
+   ]
+  }
+ }
+]
