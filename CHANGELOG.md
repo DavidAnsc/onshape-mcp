@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `get_feature_outline` and `get_assembly_outline`: compact lists for planning a tidy-up,
+  including which parts each mate connects.
+- `rename_features` (Part Studio features, mate connectors, groups) and `rename_item`
+  (documents, tabs, parts). Mates with built-in connectors are refused: Onshape's API gives
+  those connectors new IDs on every write, which breaks the mate.
+- `edit_feature`: change dimensions and options of an existing feature.
+- `create_group` and `update_group`: named Group mates. Instance and feature folders are not
+  offered because Onshape's API has no working way to create them.
+
 ## [0.4.0] - 2026-09-10
 
 Every feature-creation tool had been rejected by the Onshape API since mid-2026, and a fresh
