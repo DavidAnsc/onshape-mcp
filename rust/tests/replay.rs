@@ -314,9 +314,14 @@ async fn replay(
 async fn behaves_like_the_python_version() {
   let calls = Calls::default();
   let app = Router::new().fallback(answer).with_state(calls.clone());
-  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-  let host = format!("http://{}", listener.local_addr().unwrap());
-  tokio::spawn(async move { axum::serve(listener, app).await });
+  // Several ports, because each can only have 128 connections waiting on macOS.
+  let mut hosts = Vec::new();
+  for _ in 0..16 {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    hosts.push(format!("http://{}", listener.local_addr().unwrap()));
+    let app = app.clone();
+    tokio::spawn(async move { axum::serve(listener, app).await });
+  }
 
   // Only the cases whose name contains this, such as "rename_item / tab"
   let only = std::env::var("CASE").unwrap_or_default();
@@ -342,7 +347,7 @@ async fn behaves_like_the_python_version() {
       }
       restore(case, values);
       let id = format!("{}-{number}", tool.name);
-      let (calls, host) = (calls.clone(), host.clone());
+      let (calls, host) = (calls.clone(), hosts[number % hosts.len()].clone());
       let list = if times_out(case) {
         &mut waiting
       } else {
