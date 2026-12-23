@@ -4,7 +4,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 # Onshape MCP Server
 
-Python MCP server that exposes Onshape's REST API as CAD modeling tools.
+MCP server that exposes Onshape's REST API as CAD modeling tools. There are two versions with the same 68 tools:
+
+- `rust/` is the current one. New work goes here.
+- `onshape_mcp/` is the Python original. It is **frozen**: a fallback, and the reference for the Rust tests. Upstream changes must be ported to Rust by hand.
 
 ## Commands
 
@@ -22,6 +25,19 @@ python -m onshape_mcp.server --sse --port 3000 --reload # run over SSE with auto
 
 Credentials come from `ONSHAPE_ACCESS_KEY` / `ONSHAPE_SECRET_KEY`, or a `.env` in the repo root. Tests mock HTTP and need no credentials.
 
+### Rust
+
+Run these in `rust/`:
+
+```bash
+cargo test                          # includes the comparison with Python, about 30 s
+CASE="mass / normal" cargo test --test replay  # only cases whose name contains this
+cargo fmt --check && cargo clippy --all-targets -- -D warnings
+cargo run -- --http --port 3000     # without --http it uses stdio
+```
+
+`parity/cases/` holds calls recorded from the Python version: arguments, the requests sent to Onshape, its answers, and the result. `tests/replay.rs` repeats them. After adding to `parity/scenarios.py`, record again with `venv/bin/python parity/record.py` from the repo root.
+
 ## Project Conventions
 
 - **PRs target `develop`**, never `main`. `main` is only for releases.
@@ -31,14 +47,14 @@ Credentials come from `ONSHAPE_ACCESS_KEY` / `ONSHAPE_SECRET_KEY`, or a `.env` i
 
 ## Architecture
 
-A tool call flows through these layers:
+`rust/src/` has the same folders and file names as `onshape_mcp/`, except that every tool has a handler in `tools/`, and the schemas are in `rust/tools.json`. The Python layers:
 
 1. **`server.py`** holds the `Tool` schemas (`list_tools`) and one long `if/elif` dispatcher (`call_tool`). The client and managers are module-level singletons, which server tests patch by name.
 2. **`builders/`** are pure, chainable classes whose `build()` returns Onshape feature JSON (`btType` dicts). They make no API calls.
 3. **`api/`** managers wrap REST endpoints around a shared `OnshapeClient` (`api/client.py`, Basic auth, raises on HTTP errors). Builder output goes to `PartStudioManager.add_feature` or its `AssemblyManager` equivalent.
 4. **`analysis/`** computes positions, interference, face coordinate systems and outlines from API responses.
 
-**Adding a tool**: follow `tools/organize.py`, which keeps its schemas (`ORGANIZE_TOOLS`) and handler (`call_organize_tool`) together; `server.py` only splices them into `list_tools` and `call_tool`. Older tools need both a schema and an `elif` branch in `server.py`. Handlers return errors as `TextContent` rather than raising.
+**Adding a tool**: add its schema to `rust/tools.json`, a handler in `rust/src/tools/`, and a branch in `call` in `rust/src/tools/mod.rs`. `tests/replay.rs` fails for a tool without cases, so write some by hand in `parity/cases/<tool>.json`, in the same format as the recorded ones. Handlers return errors as text rather than failing.
 
 **Units**: tool inputs and outputs are inches and degrees, while Onshape's transforms and geometry are in meters. Transforms are 16-element row-major matrices.
 
@@ -68,6 +84,8 @@ See `knowledge_base/assembly_workflow_guide.md` for the full guide and `examples
 
 ## Key File Paths
 
+- `rust/src/tools/mod.rs` — Rust dispatcher for all tools
+- `rust/src/pyfmt.rs` — Python-style number and JSON text, so results match
 - `onshape_mcp/server.py` — MCP server and most tool definitions
 - `onshape_mcp/tools/organize.py` — Outline, rename, edit and grouping tools
 - `onshape_mcp/builders/mate.py` — MateConnectorBuilder, MateBuilder

@@ -55,6 +55,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `insert_hardware`: copies a correctly placed screw or nut into other holes like the one it is
   in, and locks each copy to its part with a group.
 - `download_export`: waits for an export and saves it to a file.
+- A Rust version of the server in `rust/`, with the same tools and results. It serves stdio and
+  streamable HTTP itself, never logs response bodies, reads geometry while it downloads, and
+  shares one mesh between copies of a part.
+
+### Changed
+
+- The Python version is frozen. It stays as a fallback and as the reference for the Rust tests.
 
 ### Fixed
 

@@ -57,6 +57,32 @@ jobs:
         name: coverage-report-py${{ matrix.python-version }}
         path: htmlcov/
 
+  rust:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+
+    steps:
+    - uses: actions/checkout@v6
+
+    - name: Install Rust
+      run: |
+        rustup toolchain install stable --profile minimal --component rustfmt,clippy
+        rustup default stable
+
+    - name: Check formatting
+      run: |
+        cargo fmt --check
+
+    - name: Run linting
+      run: |
+        cargo clippy --locked --all-targets -- -D warnings
+
+    - name: Compare with the Python version
+      run: |
+        cargo test --locked
+
   coverage-check:
     runs-on: ubuntu-latest
     needs: test

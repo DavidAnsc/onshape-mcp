@@ -59,6 +59,30 @@ ONSHAPE_ACCESS_KEY=your_access_key
 ONSHAPE_SECRET_KEY=your_secret_key
 ```
 
+### Rust version
+
+`rust/` holds the same server as one small program: the same 68 tools with the same results, in
+far less memory. New work goes there. The Python version is frozen, and kept as a fallback and
+as the reference that the Rust tests compare with.
+
+```bash
+cd rust
+cargo build --release              # needs Rust 1.88 or higher
+target/release/onshape-mcp         # over stdio
+target/release/onshape-mcp --http --port 3000  # over streamable HTTP, at /mcp
+```
+
+It reads these settings from the environment, or from a `.env` file in the folder it starts in:
+
+| Setting | Meaning |
+|---|---|
+| `ONSHAPE_ACCESS_KEY`, `ONSHAPE_SECRET_KEY` | Onshape API keys |
+| `ONSHAPE_MCP_PATH` | Path for HTTP, `/mcp` by default. Anyone who knows it can use the server |
+| `ONSHAPE_MCP_ALLOWED_HOSTS` | Host names to accept besides localhost, separated by commas |
+
+HTTP has no sign-in of its own, and sessions close after 15 idle minutes. The older `--sse` mode
+exists only in Python.
+
 ## Getting Onshape API Keys
 
 1. Go to [Onshape Developer Portal](https://dev-portal.onshape.com/)
