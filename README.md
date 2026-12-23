@@ -6,7 +6,7 @@ Enhanced Model Context Protocol (MCP) server for programmatic CAD modeling with 
 
 This MCP server provides comprehensive programmatic access to Onshape's REST API, enabling:
 
-### Core Capabilities (45 tools)
+### Core Capabilities (55 tools)
 
 - **Document Discovery** - Search and list projects, find Part Studios, navigate workspaces
 - **Parametric Sketches** - Rectangles, circles, lines, and arcs on standard planes
@@ -15,6 +15,7 @@ This MCP server provides comprehensive programmatic access to Onshape's REST API
 - **Assembly Analysis** - Interference checking, position verification, face coordinate systems, body details
 - **Variable Tables** - Read and write Onshape variable tables for parametric designs
 - **FeatureScript** - Evaluate FeatureScript expressions, get bounding boxes
+- **Organizing** - Outline a feature tree or assembly, rename features, parts and tabs, edit existing dimensions, and group instances
 - **Export** - Export Part Studios and Assemblies to STL, STEP, PARASOLID, GLTF, OBJ
 - **Part Studio Management** - Create and manage Part Studios programmatically
 
@@ -225,7 +226,7 @@ onshape_mcp/
 │   └── face_cs.py        # Face coordinate system queries
 ├── tools/
 │   └── __init__.py       # MCP tool definitions
-└── server.py             # Main MCP server (45 tools)
+└── server.py             # Main MCP server (55 tools)
 ```
 
 ## Examples
