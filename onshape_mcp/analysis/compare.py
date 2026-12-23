@@ -1,6 +1,7 @@
 """Compare two states of an assembly to show what moved."""
 
 import math
+from dataclasses import dataclass, field
 from typing import Any, Dict, List, Tuple
 
 from .assembly_parts import PlacedPart, placed_parts
@@ -11,6 +12,22 @@ _DISTANCE_TOLERANCE_INCHES = 0.0001
 _ANGLE_TOLERANCE_DEGREES = 0.001
 
 _SOURCE_KEYS = ("documentId", "documentVersion", "elementId", "partId", "fullConfiguration")
+
+
+@dataclass
+class AssemblyDifference:
+    """What changed between two states of an assembly, as readable lines."""
+
+    parts_before: int = 0
+    parts_after: int = 0
+    parts_in_both: int = 0
+    moved: List[str] = field(default_factory=list)
+    removed: List[str] = field(default_factory=list)
+    added: List[str] = field(default_factory=list)
+    replaced: List[str] = field(default_factory=list)
+    new_problems: List[str] = field(default_factory=list)
+    features_removed: List[str] = field(default_factory=list)
+    features_added: List[str] = field(default_factory=list)
 
 
 def _movement(before: List[float], after: List[float]) -> Tuple[List[float], float]:
@@ -43,13 +60,13 @@ def _section(title: str, lines: List[str]) -> List[str]:
     return ["", f"{title} ({len(lines)}):", *(f"- {line}" for line in lines)] if lines else []
 
 
-def compare_assemblies(
+def find_differences(
     before: Dict[str, Any],
     after: Dict[str, Any],
     before_features: Dict[str, Any],
     after_features: Dict[str, Any],
-) -> str:
-    """Describe what moved, appeared, disappeared or broke between two assembly states.
+) -> AssemblyDifference:
+    """Find what moved, appeared, disappeared or broke between two assembly states.
 
     Args:
         before: Earlier assembly definition
@@ -60,8 +77,8 @@ def compare_assemblies(
     old = {part.path: part for part in placed_parts(before)}
     new = {part.path: part for part in placed_parts(after)}
     shared = [path for path in new if path in old]
+    result = AssemblyDifference(len(old), len(new), len(shared))
 
-    moved, replaced = [], []
     for path in shared:
         shift, angle = _movement(old[path].transform, new[path].transform)
         distance = math.hypot(*shift)
@@ -72,46 +89,52 @@ def compare_assemblies(
         if angle > _ANGLE_TOLERANCE_DEGREES:
             changes.append(f"rotated {angle:.3f} degrees")
         if changes:
-            moved.append(f"{new[path].name}: {', '.join(changes)}")
+            result.moved.append(f"{new[path].name}: {', '.join(changes)}")
         if _source(old[path]) != _source(new[path]):
-            replaced.append(new[path].name)
-    removed = [part.name for path, part in old.items() if path not in new]
-    added = [part.name for path, part in new.items() if path not in old]
-
-    if not old and not new:
-        verdict = "There are no parts to compare in either state."
-    elif moved:
-        verdict = f"{len(moved)} of the {len(shared)} parts in both states MOVED."
-    elif removed or added:
-        verdict = f"None of the {len(shared)} parts in both states moved, but the parts differ."
-    else:
-        verdict = f"NOTHING MOVED: all {len(shared)} parts have the same position and rotation."
+            result.replaced.append(new[path].name)
+    result.removed = [part.name for path, part in old.items() if path not in new]
+    result.added = [part.name for path, part in new.items() if path not in old]
 
     old_features = _feature_states(before_features)
     new_features = _feature_states(after_features)
-    worse = [
-        f"{name}: {old_features[key][1] if key in old_features else 'new'} -> {state}"
-        for key, (name, state) in new_features.items()
-        if state not in ("OK", "INFO")
-        and (key not in old_features or old_features[key][1] != state)
-    ]
+    for key, (name, state) in new_features.items():
+        old_state = old_features[key][1] if key in old_features else "new"
+        if state not in ("OK", "INFO") and state != old_state:
+            result.new_problems.append(f"{name}: {old_state} -> {state}")
+    result.features_removed = [n for k, (n, _) in old_features.items() if k not in new_features]
+    result.features_added = [n for k, (n, _) in new_features.items() if k not in old_features]
+    return result
+
+
+def compare_assemblies(
+    before: Dict[str, Any],
+    after: Dict[str, Any],
+    before_features: Dict[str, Any],
+    after_features: Dict[str, Any],
+) -> str:
+    """Describe the differences between two assembly states. See find_differences."""
+    found = find_differences(before, after, before_features, after_features)
+    shared = found.parts_in_both
+    if not found.parts_before and not found.parts_after:
+        verdict = "There are no parts to compare in either state."
+    elif found.moved:
+        verdict = f"{len(found.moved)} of the {shared} parts in both states MOVED."
+    elif found.removed or found.added:
+        verdict = f"None of the {shared} parts in both states moved, but the parts differ."
+    else:
+        verdict = f"NOTHING MOVED: all {shared} parts have the same position and rotation."
 
     lines = [
         verdict,
-        f"Parts before: {len(old)}, after: {len(new)}, including those in subassemblies.",
-        *_section("Moved", moved),
-        *_section("Parts removed", removed),
-        *_section("Parts added", added),
-        *_section("Now a different part, version or configuration", replaced),
-        *_section("Mates and groups with a new problem", worse),
-        *_section(
-            "Mates and groups removed",
-            [name for key, (name, _) in old_features.items() if key not in new_features],
-        ),
-        *_section(
-            "Mates and groups added",
-            [name for key, (name, _) in new_features.items() if key not in old_features],
-        ),
+        f"Parts before: {found.parts_before}, after: {found.parts_after}, "
+        "including those in subassemblies.",
+        *_section("Moved", found.moved),
+        *_section("Parts removed", found.removed),
+        *_section("Parts added", found.added),
+        *_section("Now a different part, version or configuration", found.replaced),
+        *_section("Mates and groups with a new problem", found.new_problems),
+        *_section("Mates and groups removed", found.features_removed),
+        *_section("Mates and groups added", found.features_added),
         "",
         f'Ignores movement up to {_DISTANCE_TOLERANCE_INCHES}" and {_ANGLE_TOLERANCE_DEGREES} '
         "degrees. Doesn't check whether a part's own shape was edited, or mates inside "

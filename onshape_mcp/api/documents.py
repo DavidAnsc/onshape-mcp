@@ -352,3 +352,15 @@ class DocumentManager:
         return await self.client.get(
             f"/api/v6/documents/d/{document_id}/w/{workspace_id}/documenthistory"
         )
+
+    async def restore_element(
+        self, document_id: str, workspace_id: str, element_id: str, microversion_id: str
+    ) -> None:
+        """Put one tab back to an earlier state, leaving the document's other tabs alone."""
+        await self.client.post(
+            f"/api/v6/documents/{document_id}/w/{workspace_id}/restore/m/{microversion_id}",
+            data={
+                "defaultRestoreStrategy": "KEEP",
+                "elementIdToStrategyOverride": {element_id: "REPLACE"},
+            },
+        )

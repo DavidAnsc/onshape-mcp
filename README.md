@@ -153,6 +153,7 @@ For complete setup instructions, see [docs/QUICK_START.md](docs/QUICK_START.md).
 | `get_face_coordinate_system` | Query the outward-facing coordinate system for a specific face |
 | `check_assembly_interference` | Check for overlapping/interfering parts using bounding box detection |
 | `compare_assembly` | Prove what moved, appeared, disappeared or broke between two moments |
+| `apply_assembly_changes` | Create groups and delete mates in one call, undone automatically if anything moves or breaks |
 
 ### Sketch Tools
 

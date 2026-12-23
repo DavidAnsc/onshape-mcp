@@ -59,7 +59,7 @@ class PartSource:
     link_document_id: str  # empty unless the part comes from another document
 
 
-def _definition_key(item: Dict[str, Any]) -> Tuple[Any, ...]:
+def definition_key(item: Dict[str, Any]) -> Tuple[Any, ...]:
     return tuple(
         item.get(key)
         for key in ("documentId", "elementId", "documentMicroversion", "fullConfiguration")
@@ -76,7 +76,7 @@ def placed_parts(definition: Dict[str, Any], include_hidden: bool = True) -> Lis
     # Instance IDs are only unique within one assembly, so look them up level by level.
     # The combined lookup is for subassemblies that can't be matched to their definition.
     levels = {
-        _definition_key(assembly): {i["id"]: i for i in assembly.get("instances") or []}
+        definition_key(assembly): {i["id"]: i for i in assembly.get("instances") or []}
         for assembly in subassemblies
     }
     anywhere = {i["id"]: i for a in [root, *subassemblies] for i in a.get("instances") or []}
@@ -97,7 +97,7 @@ def placed_parts(definition: Dict[str, Any], include_hidden: bool = True) -> Lis
         for instance_id in path:
             instance = level.get(instance_id) or anywhere.get(instance_id) or {}
             chain.append(instance)
-            level = levels.get(_definition_key(instance), {})
+            level = levels.get(definition_key(instance), {})
         if any(instance.get("suppressed") for instance in chain):
             continue
         if chain[-1] and chain[-1].get("type") != "Part":

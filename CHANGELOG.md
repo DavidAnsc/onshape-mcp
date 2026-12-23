@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   can't apply sections, so the image is drawn locally, which adds `numpy` as a dependency.
 - `compare_assembly`: compares every part's position and rotation, and every top-level mate's
   state, between two moments in a document's history.
+- `apply_assembly_changes`: creates groups and deletes mates in one call, and puts the assembly
+  back if a step fails, a part moves or another mate breaks.
 
 ### Fixed
 

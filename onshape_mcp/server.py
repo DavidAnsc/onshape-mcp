@@ -29,6 +29,7 @@ from .api.export import ExportManager
 from .api.visuals import VisualsManager
 from .api.organize import OrganizeManager
 from .api.section import SectionManager
+from .tools.batch import BATCH_TOOL_NAMES, BATCH_TOOLS, call_batch_tool
 from .tools.compare import COMPARE_TOOL_NAMES, COMPARE_TOOLS, call_compare_tool
 from .tools.organize import ORGANIZE_TOOL_NAMES, ORGANIZE_TOOLS, call_organize_tool
 from .tools.section import SECTION_TOOL_NAMES, SECTION_TOOLS, call_section_tool
@@ -1438,6 +1439,7 @@ async def list_tools() -> list[Tool]:
         *ORGANIZE_TOOLS,
         *SECTION_TOOLS,
         *COMPARE_TOOLS,
+        *BATCH_TOOLS,
     ]
 
 
@@ -3410,6 +3412,11 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent | ImageConten
 
     elif name in COMPARE_TOOL_NAMES:
         return await call_compare_tool(name, arguments, assembly_manager, document_manager)
+
+    elif name in BATCH_TOOL_NAMES:
+        return await call_batch_tool(
+            name, arguments, assembly_manager, organize_manager, document_manager
+        )
 
     else:
         raise ValueError(f"Unknown tool: {name}")
