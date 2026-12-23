@@ -1,6 +1,9 @@
 //! Errors whose text matches what the Python version reports.
 
 use std::fmt;
+use std::path::Path;
+
+use crate::pyfmt;
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -44,6 +47,21 @@ impl Error {
     }
   }
 
+  /// Whether Python would treat this as a ValueError.
+  pub fn is_value(&self) -> bool {
+    ["ValueError", "JSONDecodeError"].contains(&self.kind())
+  }
+
+  /// The error's text, or what kind it is if it has none.
+  pub fn text_or_kind(&self) -> String {
+    let text = self.to_string();
+    if text.is_empty() {
+      self.kind().into()
+    } else {
+      text
+    }
+  }
+
   pub fn kind(&self) -> &'static str {
     match self {
       Self::Http { .. } => "HTTPStatusError",
@@ -81,6 +99,20 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+/// Describe a problem with a file, with its path as Python does.
+pub fn file_error(error: std::io::Error, path: &Path) -> Error {
+  let text = error.to_string();
+  let text = match error.raw_os_error() {
+    Some(number) => {
+      let reason = text.split(" (os error").next().unwrap_or(&text);
+      let path = pyfmt::repr_str(&path.display().to_string());
+      format!("[Errno {number}] {reason}: {path}")
+    }
+    None => text,
+  };
+  Error::other("OSError", text)
+}
 
 impl From<std::io::Error> for Error {
   fn from(error: std::io::Error) -> Self {

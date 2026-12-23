@@ -22,7 +22,10 @@ def resident(pid: int) -> float:
 
 
 async def use_session(ready: asyncio.Event, stop: asyncio.Event) -> None:
-    async with streamablehttp_client(URL) as (read, write, _), ClientSession(read, write) as session:
+    async with (
+        streamablehttp_client(URL) as (read, write, _),
+        ClientSession(read, write) as session,
+    ):
         info = await session.initialize()
         assert info.serverInfo.name == "onshape-mcp" and info.instructions
         assert len((await session.list_tools()).tools) == 68
@@ -51,7 +54,11 @@ async def main() -> None:
         stop.set()
         await asyncio.gather(*tasks)
         async with httpx.AsyncClient() as client:
-            for url, host in ((f"http://127.0.0.1:{PORT}/mcp", None), (URL, "evil.example"), (URL, "a.example")):
+            for url, host in (
+                (f"http://127.0.0.1:{PORT}/mcp", None),
+                (URL, "evil.example"),
+                (URL, "a.example"),
+            ):
                 headers = {"Accept": "application/json, text/event-stream"}
                 if host:
                     headers["Host"] = host

@@ -12,7 +12,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::sync::{Semaphore, mpsc};
 
-use crate::error::{Error, Result};
+use crate::error::{Error, Result, file_error};
 
 /// How many responses with geometry to read at once, since they are large.
 const MAX_GEOMETRY_REQUESTS: usize = 4;
@@ -30,11 +30,17 @@ pub struct OnshapeClient {
 }
 
 impl OnshapeClient {
-  pub fn new(access_key: &str, secret_key: &str, base_url: &str) -> Result<Self> {
-    let client = |timeout: u64, redirects: redirect::Policy| {
+  /// `timeout` is for each answer to start; exports get ten times as long.
+  pub fn new(
+    access_key: &str,
+    secret_key: &str,
+    base_url: &str,
+    timeout: Duration,
+  ) -> Result<Self> {
+    let client = |timeout: Duration, redirects: redirect::Policy| {
       reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(timeout))
-        .read_timeout(Duration::from_secs(timeout))
+        .connect_timeout(timeout)
+        .read_timeout(timeout)
         .redirect(redirects)
         .build()
         .map_err(transport_error)
@@ -45,9 +51,9 @@ impl OnshapeClient {
         "Basic {}",
         STANDARD.encode(format!("{access_key}:{secret_key}"))
       ),
-      http: client(30, redirect::Policy::none())?,
+      http: client(timeout, redirect::Policy::none())?,
       // Exports can be large. A redirect to another host doesn't get the credentials.
-      files: client(300, redirect::Policy::limited(20))?,
+      files: client(timeout * 10, redirect::Policy::limited(20))?,
       geometry: Semaphore::new(MAX_GEOMETRY_REQUESTS),
     })
   }
@@ -156,7 +162,7 @@ impl OnshapeClient {
     failure.map_or(parsed, Err)
   }
 
-  /// Download a file straight to disk, returning its size in bytes.
+  /// Download a file straight to disk, returning its size in bytes. Never overwrites a file.
   pub async fn download(&self, path: &str, output: &Path) -> Result<u64> {
     use tokio::io::AsyncWriteExt;
 
@@ -166,15 +172,25 @@ impl OnshapeClient {
       .header("Accept", "*/*");
     let response = self.run(Method::GET, path, request).await?;
     let mut chunks = response.bytes_stream();
-    let mut file = tokio::fs::File::create(output).await?;
-    let mut size = 0;
-    while let Some(chunk) = chunks.next().await {
-      let chunk = chunk.map_err(transport_error)?;
-      size += chunk.len() as u64;
-      file.write_all(&chunk).await?;
+    let mut file = tokio::fs::File::create_new(output)
+      .await
+      .map_err(|error| file_error(error, output))?;
+    let saved = async {
+      let mut size = 0;
+      while let Some(chunk) = chunks.next().await {
+        let chunk = chunk.map_err(transport_error)?;
+        size += chunk.len() as u64;
+        file.write_all(&chunk).await?;
+      }
+      file.flush().await?;
+      Ok(size)
     }
-    file.flush().await?;
-    Ok(size)
+    .await;
+    if saved.is_err() {
+      // Half a file would look like a finished one.
+      tokio::fs::remove_file(output).await?;
+    }
+    saved
   }
 }
 

@@ -1,6 +1,6 @@
 //! Fetch what a sectioned screenshot needs: tessellated geometry and saved section views.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
 
@@ -11,12 +11,13 @@ use serde::Deserialize;
 use serde::de::{Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde_json::Value;
 
+use super::by_source;
 use super::client::OnshapeClient;
-use crate::analysis::assembly_parts::{
-  PartPath, PartSource, PlacedPart, part_source, placed_parts,
-};
+use super::partstudio::source_params;
+use crate::analysis::assembly_parts::{PartPath, PartSource, PlacedPart, placed_parts};
 use crate::analysis::geometry::{Mat3, Vec3, cross, dot, norm, sub};
 use crate::analysis::section::{Body, Face, Mesh, Plane, Triangle};
+use crate::analysis::unique;
 use crate::error::{Error, Result};
 use crate::json::{Json, truthy};
 use crate::pyfmt;
@@ -335,35 +336,21 @@ impl SectionManager<'_> {
       bodies: HashMap::new(),
       problems: HashMap::new(),
     };
-    let mut needed: Vec<(PartSource, Vec<&PlacedPart>)> = Vec::new();
-    let mut known: HashMap<PartSource, usize> = HashMap::new();
-    for part in placed {
-      if part.instance.text("elementId").is_empty() || part.instance.text("partId").is_empty() {
-        result.problems.insert(part.path.clone(), None);
-        continue;
-      }
-      let source = part_source(did, "", &part.instance);
-      let index = *known.entry(source.clone()).or_insert_with(|| {
-        needed.push((source, Vec::new()));
-        needed.len() - 1
-      });
-      needed[index].1.push(part);
-    }
+    let (needed, unknown) = by_source(did, "", &placed.iter().collect::<Vec<_>>());
+    let unknown = unknown.into_iter().map(|part| (part.path.clone(), None));
+    result.problems.extend(unknown);
     let responses = join_all(
       needed
         .iter()
         .map(|(source, parts)| self.get_source(source, parts)),
     )
     .await;
-    for ((_, parts), response) in needed.iter().zip(responses) {
+    for (parts, response) in needed.values().zip(responses) {
       for part in parts {
         let path = part.path.clone();
         match &response {
           Err(error) => drop(result.problems.insert(path, Some(error.clone()))),
-          Ok(meshes) => match meshes
-            .iter()
-            .find(|m| m.part_id == part.instance.text("partId"))
-          {
+          Ok(meshes) => match meshes.iter().find(|m| m.part_id == part.part_id()) {
             Some(mesh) => {
               let mut body = Body::new(mesh.clone());
               body.transform = Some(part.transform);
@@ -378,19 +365,10 @@ impl SectionManager<'_> {
   }
 
   async fn get_source(&self, source: &PartSource, parts: &[&PlacedPart]) -> Result<Vec<Arc<Mesh>>> {
-    let mut seen = HashSet::new();
-    let mut params: Vec<(&str, String)> = parts
-      .iter()
-      .map(|part| part.instance.text("partId"))
-      .filter(|id| seen.insert(*id))
-      .map(|id| ("partId", id.to_string()))
-      .collect();
-    if !source.configuration.is_empty() {
-      params.push(("configuration", source.configuration.clone()));
-    }
-    if !source.link_document_id.is_empty() {
-      params.push(("linkDocumentId", source.link_document_id.clone()));
-    }
+    let part_ids: Vec<&str> = parts.iter().map(|part| part.part_id()).collect();
+    let part_ids = unique(&part_ids).into_iter();
+    let mut params: Vec<(&str, String)> = part_ids.map(|id| ("partId", id.into())).collect();
+    params.extend(source_params(source));
     let path = format!(
       "/api/v10/partstudios/d/{}/{}/e/{}/tessellatedfaces",
       source.document_id, source.state, source.element_id

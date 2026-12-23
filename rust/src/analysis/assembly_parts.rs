@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use super::geometry::{IDENTITY, Mat4};
+use super::geometry::{IDENTITY, Mat4, Vec3};
 use crate::json::{Json, truthy};
 
 /// Instance IDs from the root assembly down to a part.
@@ -21,6 +21,29 @@ pub struct PlacedPart {
   pub name: String, // includes the subassemblies it is in, e.g. "Lid <1> / Screw <2>"
   pub transform: Mat4, // row-major, in meters
   pub instance: Arc<Value>, // empty if Onshape didn't describe the instance
+}
+
+/// A box in meters, in the part's own coordinates unless something says otherwise.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BoundingBox {
+  pub low: Vec3,
+  pub high: Vec3,
+}
+
+impl PlacedPart {
+  /// Whether Onshape said which part this is, so that its geometry can be fetched.
+  pub fn is_known(&self) -> bool {
+    !self.instance.text("elementId").is_empty() && !self.part_id().is_empty()
+  }
+
+  pub fn part_id(&self) -> &str {
+    self.instance.text("partId")
+  }
+
+  /// The part's ID for tools, with the subassemblies it is in.
+  pub fn path_text(&self) -> String {
+    self.path.join(" > ")
+  }
 }
 
 /// Where a part's geometry is stored, which may be a version of another document.

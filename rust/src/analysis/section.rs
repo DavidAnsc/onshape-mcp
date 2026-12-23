@@ -6,7 +6,7 @@
 //! Triangles are cut and drawn one at a time, so the only large thing here is one small
 //! record per pixel, however many triangles there are.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::geometry::{
@@ -16,7 +16,7 @@ use crate::error::{Error, Result};
 
 const SUPERSAMPLE: usize = 2;
 const MARGIN: f64 = 0.04;
-const HIGHLIGHT_COLOR: Vec3 = [1.0, 0.5, 0.0];
+pub const HIGHLIGHT_COLOR: Vec3 = [1.0, 0.5, 0.0];
 const LIGHT: Vec3 = [-0.3, 0.5, 0.8];
 /// Marks a pixel's face number when the pixel shows cut material.
 const CUT: u32 = 1 << 31;
@@ -44,8 +44,8 @@ pub struct Mesh {
 pub struct Body {
   pub mesh: Arc<Mesh>,
   pub transform: Option<Mat4>,
-  pub highlighted: HashSet<usize>, // face numbers to draw in the highlight color
-  pub face_colors: HashMap<usize, Vec3>,
+  pub color: Option<Vec3>,               // instead of the part's own
+  pub face_colors: HashMap<usize, Vec3>, // by face number
 }
 
 impl Body {
@@ -53,9 +53,22 @@ impl Body {
     Self {
       mesh,
       transform: None,
-      highlighted: HashSet::new(),
+      color: None,
       face_colors: HashMap::new(),
     }
+  }
+
+  /// Color the faces with these IDs.
+  pub fn color_faces(&mut self, colors: &HashMap<&str, Vec3>) {
+    for (number, face) in self.mesh.faces.iter().enumerate() {
+      if let Some(color) = colors.get(face.id.as_str()) {
+        self.face_colors.insert(number, *color);
+      }
+    }
+  }
+
+  fn main_color(&self) -> Vec3 {
+    self.color.unwrap_or(self.mesh.color)
   }
 
   /// Every triangle in world coordinates, with the number of its face.
@@ -257,16 +270,8 @@ pub fn render_section(
   for (index, body) in bodies.iter().enumerate() {
     first_face.push(face_info.len());
     for number in 0..body.mesh.faces.len() {
-      let highlight = body
-        .highlighted
-        .contains(&number)
-        .then_some(HIGHLIGHT_COLOR);
-      let color = body
-        .face_colors
-        .get(&number)
-        .copied()
-        .or(highlight)
-        .unwrap_or(body.mesh.color);
+      let own = body.face_colors.get(&number).copied();
+      let color = own.unwrap_or(body.main_color());
       face_info.push((index as u32, color));
     }
   }
@@ -328,7 +333,7 @@ pub fn render_section(
     let owner = face_info[(pixel.face ^ CUT) as usize].0 as usize;
     let direction = if owner % 2 == 1 { 1 } else { -1 };
     let along = (column as i64 + direction * row as i64).rem_euclid(8 * SUPERSAMPLE as i64);
-    let fill = bodies[owner].mesh.color.map(|value| 0.5 + 0.5 * value);
+    let fill = bodies[owner].main_color().map(|value| 0.5 + 0.5 * value);
     if along < SUPERSAMPLE as i64 {
       scale(fill, 0.5)
     } else {

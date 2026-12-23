@@ -1,7 +1,6 @@
 //! Shared wording for errors from Onshape.
 
 use crate::error::Error;
-use crate::pyfmt;
 
 /// Whether Onshape refused a request because too many were made.
 pub fn is_rate_limited(error: &Error) -> bool {
@@ -17,12 +16,7 @@ pub fn describe_error(error: &Error) -> String {
     ..
   } = error
   else {
-    let text = error.to_string();
-    return if text.is_empty() {
-      error.kind().into()
-    } else {
-      text
-    };
+    return error.text_or_kind();
   };
   if is_rate_limited(error) {
     let wait = retry_after
@@ -38,15 +32,20 @@ pub fn describe_error(error: &Error) -> String {
   format!("API returned {status}: {}", shorten(body, 300))
 }
 
+/// Say what went wrong, without treating the request limit differently.
+pub fn describe_plainly(error: &Error) -> String {
+  match error {
+    Error::Http { status, body, .. } => {
+      format!("API returned {status}: {}", shorten(body, 300))
+    }
+    error => error.text_or_kind(),
+  }
+}
+
 /// The first characters of a text.
 pub fn shorten(text: &str, length: usize) -> &str {
   text
     .char_indices()
     .nth(length)
     .map_or(text, |(end, _)| &text[..end])
-}
-
-/// Python's text for a value in an f-string, for a value that may be missing.
-pub fn shown(value: Option<&serde_json::Value>, default: &str) -> String {
-  value.map_or(default.into(), pyfmt::str)
 }

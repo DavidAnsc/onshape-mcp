@@ -8,26 +8,51 @@ use base64::engine::general_purpose::STANDARD;
 use rmcp::model::ContentBlock;
 use serde_json::Value;
 
-use super::errors::describe_error;
 use super::{Args, Content, Context, ids, text_or};
 use crate::analysis::assembly_parts::{PartPath, placed_parts};
 use crate::analysis::section::{Body, Plane, render_section, view_rotation};
 use crate::api::assemblies::AssemblyManager;
 use crate::api::section::SectionManager;
-use crate::error::{Error, Result};
+use crate::api::visuals::VisualsManager;
+use crate::error::{Error, Result, file_error};
 use crate::json::{Json, truthy};
 
 pub const METERS_PER_INCH: f64 = 0.0254;
 
+/// Get Onshape's own screenshot of "partstudios" or "assemblies".
+pub async fn capture_plain(context: &Context, args: &Args, kind: &str) -> Content {
+  let size = |key: &str, default: &str| args.shown(key, default);
+  let options = [
+    ("outputWidth", size("outputWidth", "800")),
+    ("outputHeight", size("outputHeight", "600")),
+    (
+      "showAllParts",
+      args
+        .at("showAllParts")
+        .as_bool()
+        .unwrap_or(true)
+        .to_string(),
+    ),
+  ];
+  let result = async {
+    let view = text_or(args, "view", "iso");
+    let manager = VisualsManager(&context.client);
+    let image = manager.capture(kind, ids(args)?, view, &options).await?;
+    let mut content = vec![ContentBlock::image(STANDARD.encode(&image), "image/png")];
+    let output = args.text("outputPath");
+    if !output.is_empty() {
+      save(Path::new(output), &image)?;
+      content.push(ContentBlock::text(format!("Saved to {output}")));
+    }
+    Ok(content)
+  };
+  let result: Result<Content> = result.await;
+  result.unwrap_or_else(|error| super::report(Err(error), "capturing screenshot", "."))
+}
+
 pub async fn capture(context: &Context, args: &Args) -> Content {
-  capture_or_fail(context, args)
-    .await
-    .unwrap_or_else(|error| {
-      let problem = describe_error(&error);
-      vec![ContentBlock::text(format!(
-        "Error in capture_section_screenshot: {problem}"
-      ))]
-    })
+  let result = capture_or_fail(context, args).await;
+  result.unwrap_or_else(|error| super::report_named("capture_section_screenshot", Err(error)))
 }
 
 async fn capture_or_fail(context: &Context, args: &Args) -> Result<Content> {
@@ -71,7 +96,7 @@ async fn capture_or_fail(context: &Context, args: &Args) -> Result<Content> {
   let mut bodies;
   if element_type == "ASSEMBLY" {
     let definition = AssemblyManager(&context.client)
-      .get_assembly_definition(did, wid, eid, &[], None)
+      .get_assembly_definition((did, wid, eid), &[], None)
       .await?;
     let paths: Vec<PartPath> = hide
       .iter()
@@ -146,9 +171,9 @@ pub fn save(path: &Path, data: &[u8]) -> Result<()> {
     .parent()
     .filter(|folder| !folder.as_os_str().is_empty())
   {
-    std::fs::create_dir_all(folder)?;
+    std::fs::create_dir_all(folder).map_err(|error| file_error(error, folder))?;
   }
-  Ok(std::fs::write(path, data)?)
+  std::fs::write(path, data).map_err(|error| file_error(error, path))
 }
 
 fn refuse_unknown(mut ids: Vec<&str>) -> Result<()> {
@@ -163,7 +188,11 @@ fn refuse_unknown(mut ids: Vec<&str>) -> Result<()> {
 }
 
 /// A plane parallel to one of Onshape's default planes, through the middle unless told where.
-fn default_plane(name: &str, position: Option<f64>, bodies: &[Body]) -> Result<(Plane, String)> {
+pub fn default_plane(
+  name: &str,
+  position: Option<f64>,
+  bodies: &[Body],
+) -> Result<(Plane, String)> {
   let axis = match name {
     "Right" => 0,
     "Front" => 1,

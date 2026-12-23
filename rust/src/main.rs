@@ -9,13 +9,14 @@ use std::time::Duration;
 use onshape_mcp::api::client::OnshapeClient;
 use onshape_mcp::log;
 use onshape_mcp::server::Server;
-use onshape_mcp::tools::Context;
+use onshape_mcp::tools::{Context, EXPORT_WAITS};
 use rmcp::ServiceExt;
 use rmcp::transport::streamable_http_server::session::local::LocalSessionManager;
 use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, StreamableHttpService};
 use tokio::sync::Semaphore;
 
 const USAGE: &str = "Usage: onshape-mcp [--http] [--host 127.0.0.1] [--port 3000]";
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const SESSION_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 
 /// Settings from the `.env` file. The real environment goes first.
@@ -73,10 +74,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
     &setting("ONSHAPE_ACCESS_KEY"),
     &setting("ONSHAPE_SECRET_KEY"),
     base_url.as_deref().unwrap_or("https://cad.onshape.com"),
+    REQUEST_TIMEOUT,
   )?;
   let server = Server::new(Context {
     client,
     heavy: Semaphore::new(1),
+    export_waits: EXPORT_WAITS.to_vec(),
   });
   if !http {
     server

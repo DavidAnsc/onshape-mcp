@@ -20,6 +20,9 @@ pub trait Json {
     self.at(key).as_array().map_or(&[], Vec::as_slice)
   }
 
+  /// A field as Python would print it, or a default if it is missing.
+  fn shown(&self, key: &str, default: &str) -> String;
+
   /// A field that must be there.
   fn need(&self, key: &str) -> Result<&Value>;
 
@@ -33,6 +36,10 @@ pub trait Json {
 }
 
 impl Json for Map<String, Value> {
+  fn shown(&self, key: &str, default: &str) -> String {
+    self.get(key).map_or(default.into(), crate::pyfmt::str)
+  }
+
   fn at(&self, key: &str) -> &Value {
     self.get(key).unwrap_or(&NULL)
   }
@@ -43,6 +50,10 @@ impl Json for Map<String, Value> {
 }
 
 impl Json for Value {
+  fn shown(&self, key: &str, default: &str) -> String {
+    self.get(key).map_or(default.into(), crate::pyfmt::str)
+  }
+
   fn at(&self, key: &str) -> &Value {
     self.get(key).unwrap_or(&NULL)
   }
