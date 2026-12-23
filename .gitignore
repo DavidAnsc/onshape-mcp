@@ -83,3 +83,4 @@ logs/security/
 
 # Coverage output (also written by pytest-cov)
 coverage.json
+CLAUDE.local.md

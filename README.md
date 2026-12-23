@@ -16,6 +16,7 @@ This MCP server provides comprehensive programmatic access to Onshape's REST API
 - **Variable Tables** - Read and write Onshape variable tables for parametric designs
 - **FeatureScript** - Evaluate FeatureScript expressions, get bounding boxes
 - **Organizing** - Outline a feature tree or assembly, rename features, parts and tabs, edit existing dimensions, and group instances
+- **Section Screenshots** - See inside a Part Studio or Assembly cut by a plane or by a section saved in a named view
 - **Export** - Export Part Studios and Assemblies to STL, STEP, PARASOLID, GLTF, OBJ
 - **Part Studio Management** - Create and manage Part Studios programmatically
 

@@ -28,7 +28,9 @@ from .api.featurescript import FeatureScriptManager
 from .api.export import ExportManager
 from .api.visuals import VisualsManager
 from .api.organize import OrganizeManager
+from .api.section import SectionManager
 from .tools.organize import ORGANIZE_TOOL_NAMES, ORGANIZE_TOOLS, call_organize_tool
+from .tools.section import SECTION_TOOL_NAMES, SECTION_TOOLS, call_section_tool
 from .builders.mate import MateBuilder, MateConnectorBuilder, MateType, build_transform_matrix
 from .builders.fillet import FilletBuilder
 from .builders.chamfer import ChamferBuilder, ChamferType
@@ -64,6 +66,7 @@ featurescript_manager = FeatureScriptManager(client)
 export_manager = ExportManager(client)
 visuals_manager = VisualsManager(client)
 organize_manager = OrganizeManager(client)
+section_manager = SectionManager(client)
 
 
 async def _create_axis_edge(document_id: str, workspace_id: str, element_id: str, axis: str) -> str:
@@ -1432,6 +1435,7 @@ async def list_tools() -> list[Tool]:
             },
         ),
         *ORGANIZE_TOOLS,
+        *SECTION_TOOLS,
     ]
 
 
@@ -3398,6 +3402,9 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent | ImageConten
 
     elif name in ORGANIZE_TOOL_NAMES:
         return await call_organize_tool(name, arguments, organize_manager, assembly_manager)
+
+    elif name in SECTION_TOOL_NAMES:
+        return await call_section_tool(name, arguments, section_manager, assembly_manager)
 
     else:
         raise ValueError(f"Unknown tool: {name}")

@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `edit_feature`: change dimensions and options of an existing feature.
 - `create_group` and `update_group`: named Group mates. Instance and feature folders are not
   offered because Onshape's API has no working way to create them.
+- `capture_section_screenshot`: screenshot of a Part Studio or Assembly with a section applied,
+  using either a default plane or a section saved in a named view. Onshape's screenshot API
+  can't apply sections, so the image is drawn locally, which adds `numpy` as a dependency.
 
 ## [0.4.0] - 2026-09-10
 
