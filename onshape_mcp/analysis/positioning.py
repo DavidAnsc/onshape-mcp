@@ -1,5 +1,6 @@
 """Assembly positioning tools for absolute placement and face alignment."""
 
+import math
 from dataclasses import dataclass
 from typing import Any, Dict, List, Sequence, Tuple
 
@@ -29,6 +30,7 @@ class InstancePositionInfo:
     world_high_x_inches: float
     world_high_y_inches: float
     world_high_z_inches: float
+    rotation_degrees: Tuple[float, float, float] = (0.0, 0.0, 0.0)
 
 
 def extract_occurrence_transforms(
@@ -68,6 +70,27 @@ def get_position_from_transform(
         (tx, ty, tz) in meters
     """
     return (transform[3], transform[7], transform[11])
+
+
+def get_rotation_from_transform(transform: List[float]) -> Tuple[float, float, float]:
+    """Extract rotation from a 4x4 row-major transform.
+
+    Returns:
+        Degrees about the assembly's fixed X, then Y, then Z axis
+    """
+    r = transform
+    y = math.atan2(-r[8], math.hypot(r[0], r[4]))
+    if math.hypot(r[0], r[4]) > 1e-6:
+        x, z = math.atan2(r[9], r[10]), math.atan2(r[4], r[0])
+    else:  # Y is at 90 degrees, where turning about X and Z does the same thing
+        x, z = math.atan2(-r[6], r[5]), 0.0
+    # Rounding hides noise, and adding zero turns -0.0 into 0.0
+    rx, ry, rz = (round(math.degrees(angle), 4) + 0.0 for angle in (x, y, z))
+    return (rx, ry, rz)
+
+
+def _format_rotation(rotation: Tuple[float, float, float]) -> str:
+    return "  Rotation: X={:.3f}, Y={:.3f}, Z={:.3f} degrees".format(*rotation)
 
 
 def build_absolute_translation_matrix(
@@ -170,6 +193,7 @@ def format_positions_report(
         return "\n".join(lines)
 
     lines.append(f"Found {len(positions) + len(unmeasured)} instance(s):\n")
+    lines.append("Rotations are about the assembly's fixed X axis, then Y, then Z.\n")
     if any(" > " in text for text in [*(p.instance_id for p in positions), *unmeasured]):
         lines.append(
             "IDs with '>' are inside a subassembly. Tools that move or mate instances need "
@@ -183,6 +207,7 @@ def format_positions_report(
             f'Y={p.position_y_inches:.3f}", '
             f'Z={p.position_z_inches:.3f}"'
         )
+        lines.append(_format_rotation(p.rotation_degrees))
         lines.append(
             f'  Size: {p.size_x_inches:.3f}" W x '
             f'{p.size_y_inches:.3f}" D x '
@@ -234,11 +259,13 @@ async def get_assembly_positions(
         x, y, z = (
             meters * METERS_TO_INCHES for meters in get_position_from_transform(part.transform)
         )
+        rotation = get_rotation_from_transform(part.transform)
         instance_id = " > ".join(part.path)
         if part.path not in boxes:
             unmeasured.append(
                 f"**{part.name}** (ID: {instance_id})\n"
                 f'  Position: X={x:.3f}", Y={y:.3f}", Z={z:.3f}"\n'
+                f"{_format_rotation(rotation)}\n"
                 f"  Size unknown: {problems[part.path]}"
             )
             continue
@@ -260,6 +287,7 @@ async def get_assembly_positions(
                 world_high_x_inches=world_bbox.high_x * METERS_TO_INCHES,
                 world_high_y_inches=world_bbox.high_y * METERS_TO_INCHES,
                 world_high_z_inches=world_bbox.high_z * METERS_TO_INCHES,
+                rotation_degrees=rotation,
             )
         )
 

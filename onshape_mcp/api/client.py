@@ -118,6 +118,26 @@ class OnshapeClient:
         logger.debug(f"GET {url} response: {self._sanitize_for_logging(result, max_length=500)}")
         return result
 
+    async def get_bytes(self, path: str) -> bytes:
+        """Download a file from the Onshape API.
+
+        Args:
+            path: API endpoint path
+
+        Returns:
+            The file's contents
+        """
+        url = f"{self.base_url}{path}"
+        headers = {"Authorization": self._get_auth_header(), "Accept": "*/*"}
+        self._ensure_client()
+        logger.debug(f"GET {url} as a file")
+        # Exports can be large. A redirect to another host doesn't get the credentials.
+        response = await self._client.get(
+            url, headers=headers, follow_redirects=True, timeout=300.0
+        )
+        response.raise_for_status()
+        return response.content
+
     async def post(
         self,
         path: str,

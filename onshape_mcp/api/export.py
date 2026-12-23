@@ -4,6 +4,13 @@ from typing import Any, Dict, Optional
 from .client import OnshapeClient
 
 
+def _units(format_name: str) -> Dict[str, Any]:
+    # An STL file doesn't say what its units are, and 3D printing software assumes millimeters.
+    if format_name.upper() != "STL":
+        return {}
+    return {"specifyUnits": True, "unit": "millimeter"}
+
+
 class ExportManager:
     """Manager for exporting Onshape documents to various formats."""
 
@@ -36,9 +43,10 @@ class ExportManager:
         data: Dict[str, Any] = {
             "formatName": format_name.upper(),
             "storeInDocument": False,
+            **_units(format_name),
         }
         if part_id:
-            data["partId"] = part_id
+            data["partIds"] = part_id
 
         return await self.client.post(path, data=data)
 
@@ -64,6 +72,7 @@ class ExportManager:
         data: Dict[str, Any] = {
             "formatName": format_name.upper(),
             "storeInDocument": False,
+            **_units(format_name),
         }
         return await self.client.post(path, data=data)
 
@@ -81,3 +90,14 @@ class ExportManager:
         """
         path = f"/api/v6/translations/{translation_id}"
         return await self.client.get(path)
+
+    async def download(self, document_id: str, file_id: str) -> bytes:
+        """Download a finished export.
+
+        Args:
+            document_id: Document the export was made from
+            file_id: One of the translation's resultExternalDataIds
+        """
+        return await self.client.get_bytes(
+            f"/api/v6/documents/d/{document_id}/externaldata/{file_id}"
+        )

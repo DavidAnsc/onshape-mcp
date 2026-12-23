@@ -286,20 +286,21 @@ def named_view(rotation, planes, column_major=False):
     return {"viewMatrix": matrix.ravel().tolist(), "sectionPlanes": planes}
 
 
+@pytest.fixture
+def run(onshape_client):
+    async def run_tool(**arguments):
+        return await call_section_tool(
+            "capture_section_screenshot",
+            {**IDS, "outputWidth": 200, "outputHeight": 150, **arguments},
+            SectionManager(onshape_client),
+            AssemblyManager(onshape_client),
+        )
+
+    onshape_client.get = AsyncMock(return_value={"bodies": [hollow_box()]})
+    return run_tool
+
+
 class TestCaptureSectionScreenshot:
-    @pytest.fixture
-    def run(self, onshape_client):
-        async def run_tool(**arguments):
-            return await call_section_tool(
-                "capture_section_screenshot",
-                {**IDS, "outputWidth": 200, "outputHeight": 150, **arguments},
-                SectionManager(onshape_client),
-                AssemblyManager(onshape_client),
-            )
-
-        onshape_client.get = AsyncMock(return_value={"bodies": [hollow_box()]})
-        return run_tool
-
     @pytest.mark.asyncio
     async def test_plane_through_middle_by_default(self, run, tmp_path):
         path = tmp_path / "new" / "cut.png"
@@ -402,3 +403,58 @@ class TestCaptureSectionScreenshot:
             )
             result = await call_tool("capture_section_screenshot", {**IDS, "plane": "Top"})
         assert result[0].type == "image"
+
+
+class TestHide:
+    @pytest.fixture
+    def tube_and_nut(self, onshape_client):
+        definition = {
+            "rootAssembly": {
+                "instances": [instance("tube"), instance("nut", part_id="NUT")],
+                "occurrences": [occurrence("tube"), occurrence("nut")],
+            }
+        }
+        small = {**hollow_box("NUT"), "faces": box_faces([0] * 3, [INCH / 4] * 3)}
+
+        async def get(path, params=None):
+            if "tessellatedfaces" not in path:
+                return definition
+            wanted = params["partId"]
+            return {"bodies": [b for b in (hollow_box(), small) if b["id"] in wanted]}
+
+        onshape_client.get = AsyncMock(side_effect=get)
+        return definition
+
+    @pytest.mark.asyncio
+    async def test_hides_an_instance_without_a_section(self, run, onshape_client, tube_and_nut):
+        image, text = await run(elementType="ASSEMBLY", hide=["tube"])
+        assert image.type == "image"
+        assert text.text == "Hidden: tube"
+        assert onshape_client.get.call_args.kwargs["params"]["partId"] == ["NUT"]
+
+    @pytest.mark.asyncio
+    async def test_with_a_section(self, run, tube_and_nut):
+        _, text = await run(elementType="ASSEMBLY", hide=["tube"], plane="Top")
+        assert "spans Z = 0.000 to 0.250" in text.text
+
+    @pytest.mark.asyncio
+    async def test_hiding_a_subassembly_hides_what_is_in_it(self, onshape_client, tube_and_nut):
+        occurrences = tube_and_nut["rootAssembly"]["occurrences"]
+        occurrences[0]["path"] = ["sub", "tube"]
+        sections = SectionManager(onshape_client)
+        bodies, _ = await sections.get_assembly_bodies("d", tube_and_nut, True, [("sub",)])
+        assert [body.triangles.max() for body in bodies] == [pytest.approx(INCH / 4)]
+
+    @pytest.mark.asyncio
+    async def test_part_studio(self, run, onshape_client):
+        bodies = {"bodies": [hollow_box(), hollow_box("LID")]}
+        onshape_client.get = AsyncMock(return_value=bodies)
+        image, text = await run(hide=["LID"])
+        assert text.text == "Hidden: LID"
+        (nothing,) = await run(hide=["LID", "JHD"])
+        assert "no geometry" in nothing.text
+
+    @pytest.mark.asyncio
+    async def test_unknown_ids_are_refused(self, run, tube_and_nut):
+        (result,) = await run(elementType="ASSEMBLY", hide=["tube", "nope"])
+        assert "Can't hide nope" in result.text

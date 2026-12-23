@@ -39,6 +39,7 @@ class TestExportManager:
         call_args = onshape_client.post.call_args
         body = call_args[1]["data"]
         assert body["formatName"] == "STL"
+        assert body["unit"] == "millimeter"
 
         path = call_args[0][0]
         assert sample_document_ids["document_id"] in path
@@ -68,7 +69,8 @@ class TestExportManager:
 
         call_args = onshape_client.post.call_args
         body = call_args[1]["data"]
-        assert body["partId"] == part_id
+        assert body["partIds"] == part_id
+        assert "unit" not in body
         assert body["formatName"] == "STEP"
 
     @pytest.mark.asyncio
@@ -99,6 +101,7 @@ class TestExportManager:
 
         body = call_args[1]["data"]
         assert body["formatName"] == "STL"
+        assert body["unit"] == "millimeter"
 
     @pytest.mark.asyncio
     async def test_get_translation_status(self, export_manager, onshape_client):

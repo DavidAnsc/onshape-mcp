@@ -16,6 +16,7 @@ dependencies = [
     "uvicorn>=0.23.0",
     "loguru>=0.7.0",
     "numpy>=1.26",
+    "manifold3d>=3.0",
 ]
 
 [project.optional-dependencies]

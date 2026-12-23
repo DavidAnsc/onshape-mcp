@@ -118,7 +118,7 @@ def run(onshape_client):
 async def test_tools_are_registered_once():
     names = [tool.name for tool in await list_tools()]
     assert ORGANIZE_TOOL_NAMES <= set(names)
-    assert len(names) == len(set(names)) == 58
+    assert len(names) == len(set(names)) == 68
 
 
 @pytest.mark.asyncio

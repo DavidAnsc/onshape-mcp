@@ -30,7 +30,7 @@ class AssemblyDifference:
     features_added: List[str] = field(default_factory=list)
 
 
-def _movement(before: List[float], after: List[float]) -> Tuple[List[float], float]:
+def movement(before: List[float], after: List[float]) -> Tuple[List[float], float]:
     """Translation in inches and rotation in degrees between two transforms."""
     shift = [(after[i] - before[i]) * METERS_TO_INCHES for i in (3, 7, 11)]
     difference = math.sqrt(sum((after[i] - before[i]) ** 2 for i in (0, 1, 2, 4, 5, 6, 8, 9, 10)))
@@ -80,7 +80,7 @@ def find_differences(
     result = AssemblyDifference(len(old), len(new), len(shared))
 
     for path in shared:
-        shift, angle = _movement(old[path].transform, new[path].transform)
+        shift, angle = movement(old[path].transform, new[path].transform)
         distance = math.hypot(*shift)
         changes = []
         if distance > _DISTANCE_TOLERANCE_INCHES:

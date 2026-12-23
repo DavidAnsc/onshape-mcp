@@ -1,7 +1,8 @@
 """Assembly management for Onshape."""
 
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Sequence
 from urllib.parse import quote
+from ..analysis.hole_fit import encoded_configuration
 from .client import OnshapeClient
 
 
@@ -96,6 +97,51 @@ class AssemblyManager:
             }
         return await self.client.post(path, data=data)
 
+    async def insert_copies(
+        self,
+        document_id: str,
+        workspace_id: str,
+        element_id: str,
+        instance: Dict[str, Any],
+        transforms: List[List[float]],
+    ) -> Dict[str, Any]:
+        """Insert more instances of the part that an instance shows, as one history entry.
+
+        Args:
+            document_id: Document ID
+            workspace_id: Workspace ID
+            element_id: Assembly element ID
+            instance: Part instance from the assembly definition. Its part may come from
+                another document, such as Onshape's standard hardware
+            transforms: Where to put each copy: 16-element row-major matrices, in meters
+
+        Returns:
+            API response
+
+        Raises:
+            ValueError: If the part is in another document that Onshape gives no version of
+        """
+        source = instance.get("documentId") or document_id
+        part: Dict[str, Any] = {
+            "documentId": source,
+            "elementId": instance["elementId"],
+            "partId": instance["partId"],
+            "isAssembly": False,
+            "isWholePartStudio": False,
+        }
+        if instance.get("documentVersion"):
+            part["versionId"] = instance["documentVersion"]
+        elif source != document_id:
+            raise ValueError("the part is in another document, and Onshape gave no version of it")
+        configuration = encoded_configuration(instance)
+        if configuration:
+            part["configuration"] = configuration
+        return await self.client.post(
+            f"/api/v9/assemblies/d/{document_id}/w/{workspace_id}/e/{element_id}"
+            "/transformedinstances",
+            data={"transformGroups": [{"instances": [part], "transform": t} for t in transforms]},
+        )
+
     async def delete_instance(
         self, document_id: str, workspace_id: str, element_id: str, node_id: str
     ) -> Dict[str, Any]:
@@ -115,6 +161,38 @@ class AssemblyManager:
             f"/instance/nodeid/{node_id}"
         )
         return await self.client.delete(path)
+
+    async def modify_instances(
+        self,
+        document_id: str,
+        workspace_id: str,
+        element_id: str,
+        delete: Sequence[str] = (),
+        suppress: Sequence[str] = (),
+        unsuppress: Sequence[str] = (),
+    ) -> Dict[str, Any]:
+        """Delete, suppress and unsuppress top-level instances as one history entry.
+
+        Args:
+            document_id: Document ID
+            workspace_id: Workspace ID
+            element_id: Assembly element ID
+            delete: IDs of the instances to delete
+            suppress: IDs of the instances to suppress
+            unsuppress: IDs of the instances to unsuppress
+
+        Returns:
+            API response
+        """
+        return await self.client.post(
+            f"/api/v9/assemblies/d/{document_id}/w/{workspace_id}/e/{element_id}/modify",
+            data={
+                "deleteInstances": list(delete),
+                "suppressInstances": list(suppress),
+                "unsuppressInstances": list(unsuppress),
+                "editDescription": "Delete or suppress parts",
+            },
+        )
 
     async def transform_occurrences(
         self,

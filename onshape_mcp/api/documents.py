@@ -347,6 +347,20 @@ class DocumentManager:
         )
         return response["microversion"]
 
+    async def create_version(
+        self, document_id: str, workspace_id: str, name: str, description: str = ""
+    ) -> Dict[str, Any]:
+        """Save the workspace's current state as a named version, which can't be edited."""
+        return await self.client.post(
+            f"/api/v6/documents/d/{document_id}/versions",
+            data={
+                "documentId": document_id,
+                "workspaceId": workspace_id,
+                "name": name,
+                "description": description,
+            },
+        )
+
     async def get_history(self, document_id: str, workspace_id: str) -> List[Dict[str, Any]]:
         """Get a workspace's edit history, with the state ID after each edit."""
         return await self.client.get(

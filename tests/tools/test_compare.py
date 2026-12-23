@@ -273,3 +273,28 @@ class TestCompare:
             "compare_assembly", {**IDS, "after": "x"}, AsyncMock(), AsyncMock()
         )
         assert "needs 'before'" in content.text
+
+
+class TestCreateVersion:
+    @pytest.mark.asyncio
+    async def test_returns_ids(self, onshape_client):
+        onshape_client.post = AsyncMock(
+            return_value={"id": "v1", "name": "Before", "microversion": "m9"}
+        )
+        with patch("onshape_mcp.server.document_manager", DocumentManager(onshape_client)):
+            [content] = await call_tool(
+                "create_version", {"documentId": "d", "workspaceId": "w", "name": "Before"}
+            )
+        assert "Version ID: v1" in content.text
+        assert "compare_assembly: m9" in content.text
+        assert onshape_client.post.call_args.args == ("/api/v6/documents/d/d/versions",)
+        assert onshape_client.post.call_args.kwargs["data"]["workspaceId"] == "w"
+
+    @pytest.mark.asyncio
+    async def test_failure_is_text(self):
+        documents = AsyncMock()
+        documents.create_version.side_effect = RuntimeError("no")
+        [content] = await call_compare_tool(
+            "create_version", {**IDS, "name": "x"}, AsyncMock(), documents
+        )
+        assert content.text == "Error in create_version: no"

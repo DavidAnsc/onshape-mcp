@@ -13,8 +13,10 @@ from onshape_mcp.analysis.positioning import (
     format_positions_report,
     get_assembly_positions,
     get_position_from_transform,
+    get_rotation_from_transform,
     set_absolute_position,
 )
+from onshape_mcp.builders.mate import build_transform_matrix
 
 
 class TestExtractOccurrenceTransforms:
@@ -592,3 +594,13 @@ class TestAlignToFace:
         assert "Door" in result
         assert "back" in result
         assert "Cabinet" in result
+
+
+class TestRotation:
+    @pytest.mark.parametrize(
+        "angles", [(0, 0, 0), (10, 20, 30), (-170, 45, 120), (0, 0, 90), (35, 90, 0), (35, -90, 0)]
+    )
+    def test_matches_the_angles_transform_instance_takes(self, angles):
+        rx, ry, rz = angles
+        matrix = build_transform_matrix(1, 2, 3, rx, ry, rz)
+        assert get_rotation_from_transform(matrix) == pytest.approx(angles, abs=1e-3)

@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, patch
 import httpx
 import pytest
 
+from onshape_mcp.api.assemblies import AssemblyManager
 from onshape_mcp.api.documents import DocumentManager
 from onshape_mcp.server import call_tool
 from onshape_mcp.tools.batch import call_batch_tool
@@ -64,11 +65,35 @@ class FakeOnshape:
         self.states[self.now] = state
         return {"sourceMicroversion": self.now}
 
+    async def modify(self, d, w, e, delete=(), suppress=(), unsuppress=()):
+        def change(state):
+            if self.breaks.get("modify") == "ignored":
+                return
+            for i in (*delete, *suppress):
+                state["parts"].pop(i)
+                state["broken"] |= {
+                    f["id"]
+                    for f in state["features"]
+                    for entity in f["featureData"].get("matedEntities", [])
+                    if entity["matedOccurrence"] == [i]
+                }
+            state["gone"] = {*state.get("gone", ()), *delete}
+            state["suppressed"] = {*state.get("suppressed", ()), *suppress} - {*unsuppress}
+            for i in unsuppress:
+                state["parts"][i] = 0.0
+
+        self.edit(change, "modify")
+        return {}  # Onshape's documentation doesn't say what this returns
+
     async def definition(self, d, w, e, params=None, microversion_id=None):
         state = self.states[microversion_id]
         return {
             "rootAssembly": {
-                "instances": self.instances,
+                "instances": [
+                    {**i, "suppressed": i["id"] in state.get("suppressed", ())}
+                    for i in self.instances
+                    if i["id"] not in state.get("gone", ())
+                ],
                 "features": state["features"],
                 "occurrences": [
                     {"path": [n], "transform": [*IDENTITY[:3], x, *IDENTITY[4:]]}
@@ -118,6 +143,7 @@ class FakeOnshape:
         assemblies.get_assembly_definition = self.definition
         assemblies.get_features = self.features
         assemblies.delete_feature = self.delete
+        assemblies.modify_instances = self.modify
         organize.create_group = self.create_group
         documents.get_current_microversion = AsyncMock(side_effect=lambda *_: self.now)
         documents.get_history = self.history
@@ -182,6 +208,83 @@ class TestChecks:
         text = await onshape.run(**arguments)
         assert "nothing was changed" in text and problem in text
         assert onshape.order == ["s0"]
+
+
+class TestInstances:
+    @pytest.mark.asyncio
+    async def test_deletes_leftover_part_with_its_mate(self, onshape):
+        text = await onshape.run(deleteInstanceIds=["nut"], deleteFeatureIds=["a"])
+        assert text.startswith("Applied all 2 change(s). No other part moved")
+        assert "- delete nut" in text
+        assert "will probably break" not in text
+        assert "hold these together" not in text
+
+    @pytest.mark.asyncio
+    async def test_undoes_if_a_mate_is_left_dangling(self, onshape):
+        text = await onshape.run(deleteInstanceIds=["nut"])
+        assert text.startswith("UNDONE")
+        assert "a name: OK -> ERROR" in text
+        assert "Caused by: delete nut" in text
+        assert "these hold it and will probably break" in text
+
+    @pytest.mark.asyncio
+    async def test_undoes_if_another_part_moves(self, onshape):
+        onshape.breaks["modify"] = "move"
+        text = await onshape.run(deleteInstanceIds=["nut"], deleteFeatureIds=["a"])
+        assert text.startswith("UNDONE")
+        assert "lid: moved" in text
+
+    @pytest.mark.asyncio
+    async def test_suppress_pauses_mates_and_unsuppress_brings_parts_back(self, onshape):
+        text = await onshape.run(suppressInstanceIds=["nut"])
+        assert text.startswith("Applied all 1 change(s)")
+        assert "stop working until it is unsuppressed: a name" in text
+        assert "nut" not in onshape.states[onshape.now]["parts"]
+        text = await onshape.run(unsuppressInstanceIds=["nut"])
+        assert text.startswith("Applied all 1 change(s)")
+
+    @pytest.mark.asyncio
+    async def test_notices_when_nothing_happened(self, onshape):
+        onshape.breaks["modify"] = "ignored"
+        text = await onshape.run(deleteInstanceIds=["nut"], deleteFeatureIds=["a"])
+        assert "nut: the requested change didn't happen" in text
+
+    @pytest.mark.asyncio
+    async def test_check_only_lists_what_uses_the_part(self, onshape):
+        text = await onshape.run(deleteInstanceIds=["lid"], checkOnly=True)
+        assert "Nothing was changed" in text and "b name" in text
+        assert onshape.order == ["s0"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "arguments, problem",
+        [
+            ({"deleteInstanceIds": ["zz"]}, "no top-level instance with ID zz"),
+            ({"unsuppressInstanceIds": ["nut"]}, "nut is already unsuppressed"),
+            (
+                {"deleteInstanceIds": ["nut"], "suppressInstanceIds": ["nut"]},
+                "listed for more than one change",
+            ),
+            (
+                {
+                    "deleteInstanceIds": ["nut"],
+                    "createGroups": [{"name": "g", "instanceIds": ["nut", "lid"]}],
+                },
+                "can't be removed and grouped",
+            ),
+        ],
+    )
+    async def test_bad_requests(self, onshape, arguments, problem):
+        text = await onshape.run(**arguments)
+        assert "nothing was changed" in text and problem in text
+
+    @pytest.mark.asyncio
+    async def test_request(self, onshape_client):
+        onshape_client.post = AsyncMock(return_value={})
+        await AssemblyManager(onshape_client).modify_instances("d", "w", "e", suppress=["nut"])
+        assert onshape_client.post.call_args.args == ("/api/v9/assemblies/d/d/w/w/e/e/modify",)
+        data = onshape_client.post.call_args.kwargs["data"]
+        assert data["suppressInstances"] == ["nut"] and data["deleteInstances"] == []
 
 
 class TestUndo:

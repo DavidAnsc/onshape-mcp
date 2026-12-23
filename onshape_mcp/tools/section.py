@@ -6,15 +6,16 @@ Kept out of server.py so that merging changes from the upstream project stays ea
 import asyncio
 import base64
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, Iterable, List
 
-import httpx
 import numpy as np
 from mcp.types import ImageContent, TextContent, Tool
 
+from ..analysis.assembly_parts import placed_parts
 from ..analysis.section import Body, Plane, render_section, view_rotation
 from ..api.assemblies import AssemblyManager
 from ..api.section import SectionManager
+from .errors import describe_error
 
 _METERS_PER_INCH = 0.0254
 
@@ -25,8 +26,9 @@ SECTION_TOOLS: List[Tool] = [
     Tool(
         name="capture_section_screenshot",
         description=(
-            "Screenshot of a Part Studio or Assembly cut open by a section, to see or check what "
-            "is inside. Either give a plane, or give namedView to use a section the user applied "
+            "Screenshot of a Part Studio or Assembly cut open by a section, or with some parts "
+            "hidden, to see or check what is inside. To hide parts, e.g. the tube around an "
+            "assembly, give hide, alone or with a section. For a section, either give a plane, or give namedView to use a section the user applied "
             "in Onshape: a section on their screen can only be read once it is saved as a named "
             "view, so ask them to do that. The side facing the viewer is removed and cut material "
             "is hatched. Doesn't change the model. Drawn by this server, so shading differs "
@@ -62,6 +64,15 @@ SECTION_TOOLS: List[Tool] = [
                 "namedView": {
                     "type": "string",
                     "description": "Name of a saved view with a section applied",
+                },
+                "hide": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": (
+                        "Parts to leave out of the picture: part IDs in a Part Studio, or instance "
+                        "IDs in an Assembly. For a part inside a subassembly, give the whole ID "
+                        "from get_assembly_positions, e.g. 'M1 > M2'"
+                    ),
                 },
                 "view": {
                     "type": "string",
@@ -111,11 +122,8 @@ async def call_section_tool(
     """Run one of SECTION_TOOLS, reporting failures as text like the other tools do."""
     try:
         return await _capture(arguments, sections, assemblies)
-    except httpx.HTTPStatusError as e:
-        error = f"API returned {e.response.status_code}: {e.response.text[:300]}"
     except Exception as e:
-        error = str(e) or type(e).__name__
-    return [TextContent(type="text", text=f"Error in {name}: {error}")]
+        return [TextContent(type="text", text=f"Error in {name}: {describe_error(e)}")]
 
 
 async def _capture(
@@ -124,8 +132,12 @@ async def _capture(
     ids = (arguments["documentId"], arguments["workspaceId"], arguments["elementId"])
     element_type = arguments.get("elementType", "PARTSTUDIO")
     named_view = arguments.get("namedView")
-    if bool(named_view) == bool(arguments.get("plane")):
-        raise ValueError("Give either plane or namedView")
+    hide = list(dict.fromkeys(arguments.get("hide") or []))
+    plane_name = arguments.get("plane")
+    if (named_view and plane_name) or not (named_view or plane_name or hide):
+        raise ValueError("Give either plane or namedView, or hide to only leave parts out")
+    if arguments.get("position") is not None and not (plane_name or named_view):
+        raise ValueError("'position' needs 'plane' as well")
 
     # Checked before fetching geometry, which can be slow.
     rotation = view_rotation(arguments.get("view") or "iso")
@@ -140,17 +152,28 @@ async def _capture(
     missing = 0
     if element_type == "ASSEMBLY":
         definition = await assemblies.get_assembly_definition(*ids)
+        paths = [tuple(part.strip() for part in item.split(">")) for item in hide]
+        parts = placed_parts(definition)
+        _refuse_unknown(
+            item
+            for item, path in zip(hide, paths)
+            if not any(part.path[: len(path)] == path for part in parts)
+        )
         bodies, missing = await sections.get_assembly_bodies(
-            ids[0], definition, arguments.get("showAllParts", True)
+            ids[0], definition, arguments.get("showAllParts", True), leave_out=paths
         )
     else:
         bodies = await sections.get_part_studio_bodies(*ids)
+        _refuse_unknown(set(hide) - {body.part_id for body in bodies})
+        bodies = [body for body in bodies if body.part_id not in hide]
     if not bodies:
         raise ValueError("There is no geometry to show")
 
     notes = []
-    if not named_view:
-        plane, note = _default_plane(arguments["plane"], arguments.get("position"), bodies)
+    if hide:
+        notes.append(f"Hidden: {', '.join(hide)}")
+    if plane_name:
+        plane, note = _default_plane(plane_name, arguments.get("position"), bodies)
         planes = [plane]
         notes.append(note)
     if missing:
@@ -177,6 +200,12 @@ async def _capture(
     if notes:
         content.append(TextContent(type="text", text="\n".join(notes)))
     return content
+
+
+def _refuse_unknown(ids: Iterable[str]) -> None:
+    unknown = sorted(ids)
+    if unknown:
+        raise ValueError(f"Can't hide {', '.join(unknown)}: no such part or instance ID")
 
 
 def _default_plane(name: str, position: float | None, bodies: List[Body]) -> tuple[Plane, str]:
