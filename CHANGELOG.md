@@ -20,6 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `capture_section_screenshot`: screenshot of a Part Studio or Assembly with a section applied,
   using either a default plane or a section saved in a named view. Onshape's screenshot API
   can't apply sections, so the image is drawn locally, which adds `numpy` as a dependency.
+- `compare_assembly`: compares every part's position and rotation, and every top-level mate's
+  state, between two moments in a document's history.
+
+### Fixed
+
+- `get_assembly_positions` and `check_assembly_interference` silently left out parts inside
+  subassemblies and parts from other documents, such as standard hardware. Both now cover them,
+  and name any part that couldn't be read.
 
 ## [0.4.0] - 2026-09-10
 

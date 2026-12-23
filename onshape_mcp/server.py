@@ -29,6 +29,7 @@ from .api.export import ExportManager
 from .api.visuals import VisualsManager
 from .api.organize import OrganizeManager
 from .api.section import SectionManager
+from .tools.compare import COMPARE_TOOL_NAMES, COMPARE_TOOLS, call_compare_tool
 from .tools.organize import ORGANIZE_TOOL_NAMES, ORGANIZE_TOOLS, call_organize_tool
 from .tools.section import SECTION_TOOL_NAMES, SECTION_TOOLS, call_section_tool
 from .builders.mate import MateBuilder, MateConnectorBuilder, MateType, build_transform_matrix
@@ -1312,7 +1313,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="check_assembly_interference",
-            description="Check for overlapping/interfering parts in an assembly using bounding box detection. Returns which parts overlap and by how much.",
+            description="Check for overlapping/interfering parts in an assembly, including inside subassemblies, using bounding box detection. Returns which parts overlap and by how much, and names any part it could not check.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -1325,7 +1326,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="get_assembly_positions",
-            description="Get positions, sizes, and world-space bounds of all instances in an assembly (in inches)",
+            description="Get positions, sizes, and world-space bounds of every part in an assembly, including those inside subassemblies (in inches). To check whether an edit moved anything, use compare_assembly.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -1436,6 +1437,7 @@ async def list_tools() -> list[Tool]:
         ),
         *ORGANIZE_TOOLS,
         *SECTION_TOOLS,
+        *COMPARE_TOOLS,
     ]
 
 
@@ -3405,6 +3407,9 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent | ImageConten
 
     elif name in SECTION_TOOL_NAMES:
         return await call_section_tool(name, arguments, section_manager, assembly_manager)
+
+    elif name in COMPARE_TOOL_NAMES:
+        return await call_compare_tool(name, arguments, assembly_manager, document_manager)
 
     else:
         raise ValueError(f"Unknown tool: {name}")

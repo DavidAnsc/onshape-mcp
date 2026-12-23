@@ -22,6 +22,7 @@ class AssemblyManager:
         workspace_id: str,
         element_id: str,
         params: Dict[str, Any] | None = None,
+        microversion_id: str | None = None,
     ) -> Dict[str, Any]:
         """Get the definition of an assembly.
 
@@ -30,11 +31,13 @@ class AssemblyManager:
             workspace_id: Workspace ID
             element_id: Assembly element ID
             params: Optional query parameters (e.g. includeMateFeatures)
+            microversion_id: Past state to read, instead of the workspace as it is now
 
         Returns:
             Assembly definition data
         """
-        path = f"/api/v9/assemblies/d/{document_id}/w/{workspace_id}/e/{element_id}"
+        state = f"m/{microversion_id}" if microversion_id else f"w/{workspace_id}"
+        path = f"/api/v9/assemblies/d/{document_id}/{state}/e/{element_id}"
         return await self.client.get(path, params=params)
 
     async def create_assembly(
@@ -185,7 +188,11 @@ class AssemblyManager:
         return await self.client.delete(path)
 
     async def get_features(
-        self, document_id: str, workspace_id: str, element_id: str
+        self,
+        document_id: str,
+        workspace_id: str,
+        element_id: str,
+        microversion_id: str | None = None,
     ) -> Dict[str, Any]:
         """Get all features from an assembly (mates, mate connectors, etc.).
 
@@ -193,9 +200,11 @@ class AssemblyManager:
             document_id: Document ID
             workspace_id: Workspace ID
             element_id: Assembly element ID
+            microversion_id: Past state to read, instead of the workspace as it is now
 
         Returns:
             Features data including feature list with states
         """
-        path = f"/api/v9/assemblies/d/{document_id}/w/{workspace_id}/e/{element_id}/features"
+        state = f"m/{microversion_id}" if microversion_id else f"w/{workspace_id}"
+        path = f"/api/v9/assemblies/d/{document_id}/{state}/e/{element_id}/features"
         return await self.client.get(path)

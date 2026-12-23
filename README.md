@@ -147,11 +147,12 @@ For complete setup instructions, see [docs/QUICK_START.md](docs/QUICK_START.md).
 
 | Tool | Description |
 |------|-------------|
-| `get_assembly_positions` | Get positions, sizes, and bounds of all instances (in inches) |
+| `get_assembly_positions` | Get positions, sizes, and bounds of every part, including in subassemblies (in inches) |
 | `get_assembly_features` | Get all features with their state (OK/ERROR/SUPPRESSED) |
 | `get_body_details` | Get face IDs, surface types, normals, and origins for all parts |
 | `get_face_coordinate_system` | Query the outward-facing coordinate system for a specific face |
 | `check_assembly_interference` | Check for overlapping/interfering parts using bounding box detection |
+| `compare_assembly` | Prove what moved, appeared, disappeared or broke between two moments |
 
 ### Sketch Tools
 

@@ -312,10 +312,10 @@ class TestGetAssemblyPositions:
                 self._make_occurrence("i2", ty=-0.4064),  # -16"
             ],
         )
-        mock_ps.get_part_bounding_box.side_effect = [
-            self._inch_bbox(0, 0, 0, 1, 1, 1),
-            self._inch_bbox(0, 0, 0, 2, 2, 2),
-        ]
+        mock_ps.get_part_bounding_boxes.return_value = {
+            "p1": self._inch_bbox(0, 0, 0, 1, 1, 1),
+            "p2": self._inch_bbox(0, 0, 0, 2, 2, 2),
+        }
 
         result = await get_assembly_positions(mock_asm, mock_ps, "d", "w", "e")
 
@@ -340,12 +340,12 @@ class TestGetAssemblyPositions:
                 self._make_occurrence("i3", tx=0.508),
             ],
         )
-        mock_ps.get_part_bounding_box.return_value = self._inch_bbox(0, 0, 0, 1, 1, 1)
+        mock_ps.get_part_bounding_boxes.return_value = {"p1": self._inch_bbox(0, 0, 0, 1, 1, 1)}
 
         await get_assembly_positions(mock_asm, mock_ps, "d", "w", "e")
 
-        # Same (doc, elem, part) = only 1 API call
-        assert mock_ps.get_part_bounding_box.call_count == 1
+        # Same Part Studio = only 1 API call
+        assert mock_ps.get_part_bounding_boxes.call_count == 1
 
     @pytest.mark.asyncio
     async def test_skips_suppressed_instances(self):
@@ -359,7 +359,7 @@ class TestGetAssemblyPositions:
             ],
             occurrences=[self._make_occurrence("i1")],
         )
-        mock_ps.get_part_bounding_box.return_value = self._inch_bbox(0, 0, 0, 1, 1, 1)
+        mock_ps.get_part_bounding_boxes.return_value = {"p1": self._inch_bbox(0, 0, 0, 1, 1, 1)}
 
         result = await get_assembly_positions(mock_asm, mock_ps, "d", "w", "e")
 

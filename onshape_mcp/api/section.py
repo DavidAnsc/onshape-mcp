@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Tuple
 
 import numpy as np
 
+from ..analysis.assembly_parts import PartSource, part_source, placed_parts
 from ..analysis.section import Body, Plane
 from .client import OnshapeClient
 
@@ -108,29 +109,19 @@ class SectionManager:
         Returns:
             The bodies, and how many parts were left out because their geometry couldn't be read
         """
-        root = definition.get("rootAssembly") or {}
-        assemblies = [root, *(definition.get("subAssemblies") or [])]
-        instances = {
-            instance["id"]: instance
-            for assembly in assemblies
-            for instance in assembly.get("instances") or []
-        }
-        occurrences = root.get("occurrences") or []
-        hidden = {tuple(item["path"]) for item in occurrences if item.get("hidden")}
-
-        parts = []
-        for item in occurrences:
-            path = tuple(item["path"])
-            instance = instances.get(path[-1]) or {}
-            if instance.get("type") != "Part" or instance.get("suppressed"):
-                continue
-            if not show_all_parts and any(path[:i] in hidden for i in range(1, len(path) + 1)):
-                continue
-            source = self._source(document_id, instance)
-            parts.append((source, instance["partId"], item["transform"]))
+        placed = placed_parts(definition, include_hidden=show_all_parts)
+        parts = [
+            (
+                part_source(document_id, "", part.instance),
+                part.instance["partId"],
+                part.transform,
+            )
+            for part in placed
+            if part.instance.get("elementId") and part.instance.get("partId")
+        ]
 
         # Copies share a source, so fetch each source once, for just the parts used.
-        needed: Dict[Tuple[str, str, str], List[str]] = {}
+        needed: Dict[PartSource, List[str]] = {}
         for source, part_id, _ in parts:
             ids = needed.setdefault(source, [])
             if part_id not in ids:
@@ -152,30 +143,13 @@ class SectionManager:
             for source, part_id, transform in parts
             if part_id in fetched[source]
         ]
-        return bodies, len(parts) - len(bodies)
+        return bodies, len(placed) - len(bodies)
 
-    @staticmethod
-    def _source(document_id: str, instance: Dict[str, Any]) -> Tuple[str, str, str]:
-        """Path, configuration and linking document for an instance's Part Studio."""
-        source_document = instance.get("documentId") or document_id
-        if instance.get("documentVersion"):
-            state = f"v/{instance['documentVersion']}"
-        else:
-            state = f"m/{instance['documentMicroversion']}"
-        path = f"/api/v10/partstudios/d/{source_document}/{state}/e/{instance['elementId']}"
-        configuration = instance.get("fullConfiguration") or instance.get("configuration") or ""
-        if configuration == "default":
-            configuration = ""
-        link = document_id if source_document != document_id else ""
-        return path, configuration, link
-
-    async def _get_source(
-        self, source: Tuple[str, str, str], part_ids: List[str]
-    ) -> Dict[str, Body]:
-        path, configuration, link = source
+    async def _get_source(self, source: PartSource, part_ids: List[str]) -> Dict[str, Body]:
+        path = f"/api/v10/partstudios/d/{source.document_id}/{source.state}/e/{source.element_id}"
         params: Dict[str, Any] = {"partId": part_ids}
-        if configuration:
-            params["configuration"] = configuration
-        if link:
-            params["linkDocumentId"] = link
+        if source.configuration:
+            params["configuration"] = source.configuration
+        if source.link_document_id:
+            params["linkDocumentId"] = source.link_document_id
         return parse_bodies(await self.client.get(f"{path}/tessellatedfaces", params=params))

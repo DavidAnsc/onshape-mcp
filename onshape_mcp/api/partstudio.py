@@ -4,6 +4,23 @@ from typing import Any, Dict, List
 from .client import OnshapeClient
 
 
+# Transient IDs of bodies are the same as the part IDs used by the REST API.
+_BOUNDING_BOXES_SCRIPT = """
+function(context is Context, queries) {
+    var boxes = {};
+    for (var body in evaluateQuery(context, qEverything(EntityType.BODY))) {
+        try silent {
+            var bounds = evBox3d(context, {"topology": body, "tight": true});
+            boxes[transientQueriesToStrings(body)] = [
+                bounds.minCorner[0] / meter, bounds.minCorner[1] / meter, bounds.minCorner[2] / meter,
+                bounds.maxCorner[0] / meter, bounds.maxCorner[1] / meter, bounds.maxCorner[2] / meter
+            ];
+        }
+    }
+    return boxes;
+}"""
+
+
 class PartStudioManager:
     """Manager for Onshape Part Studios."""
 
@@ -131,6 +148,46 @@ class PartStudioManager:
             f"/e/{element_id}/partid/{part_id}/boundingboxes"
         )
         return await self.client.get(path)
+
+    async def get_part_bounding_boxes(
+        self,
+        document_id: str,
+        state: str,
+        element_id: str,
+        configuration: str = "",
+        link_document_id: str = "",
+    ) -> Dict[str, Dict[str, float]]:
+        """Get the bounding box of every part in a Part Studio with a single request.
+
+        Onshape limits requests per window and per year, so prefer this for several parts.
+
+        Args:
+            document_id: Document ID
+            state: Workspace, version or microversion to read: "w/<id>", "v/<id>" or "m/<id>"
+            element_id: Part Studio element ID
+            configuration: Part Studio configuration, if not the default
+            link_document_id: Document that links to this one, if reading another document
+
+        Returns:
+            Bounding boxes with lowX/Y/Z and highX/Y/Z in meters, by part ID
+        """
+        params: Dict[str, Any] = {"rollbackBarIndex": -1}
+        if configuration:
+            params["configuration"] = configuration
+        if link_document_id:
+            params["linkDocumentId"] = link_document_id
+        response = await self.client.post(
+            f"/api/v8/partstudios/d/{document_id}/{state}/e/{element_id}/featurescript",
+            data={"script": _BOUNDING_BOXES_SCRIPT.strip()},
+            params=params,
+        )
+        if not response.get("result"):
+            raise RuntimeError("Onshape couldn't measure this Part Studio")
+        keys = ("lowX", "lowY", "lowZ", "highX", "highY", "highZ")
+        return {
+            entry["key"]["value"]: dict(zip(keys, (n["value"] for n in entry["value"]["value"])))
+            for entry in response["result"]["value"]
+        }
 
     async def create_part_studio(
         self, document_id: str, workspace_id: str, name: str

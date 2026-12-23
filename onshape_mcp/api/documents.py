@@ -339,3 +339,16 @@ class DocumentManager:
             "workspaces": workspaces,
             "workspace_details": workspace_details,
         }
+
+    async def get_current_microversion(self, document_id: str, workspace_id: str) -> str:
+        """Get the ID of a workspace's current state."""
+        response = await self.client.get(
+            f"/api/v6/documents/d/{document_id}/w/{workspace_id}/currentmicroversion"
+        )
+        return response["microversion"]
+
+    async def get_history(self, document_id: str, workspace_id: str) -> List[Dict[str, Any]]:
+        """Get a workspace's edit history, with the state ID after each edit."""
+        return await self.client.get(
+            f"/api/v6/documents/d/{document_id}/w/{workspace_id}/documenthistory"
+        )

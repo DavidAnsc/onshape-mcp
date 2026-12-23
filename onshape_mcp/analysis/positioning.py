@@ -1,10 +1,9 @@
 """Assembly positioning tools for absolute placement and face alignment."""
 
 from dataclasses import dataclass
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Sequence, Tuple
 
-from loguru import logger
-
+from .assembly_parts import measure_parts, placed_parts
 from .interference import BoundingBox, METERS_TO_INCHES, get_world_aabb
 
 INCHES_TO_METERS = 0.0254
@@ -152,22 +151,30 @@ def compute_aligned_position(
         return (cur_x, cur_y, new_z)
 
 
-def format_positions_report(positions: List[InstancePositionInfo]) -> str:
+def format_positions_report(
+    positions: List[InstancePositionInfo], unmeasured: Sequence[str] = ()
+) -> str:
     """Format instance positions into human-readable text.
 
     Args:
         positions: List of position info for each instance
+        unmeasured: Entries for instances whose size couldn't be read
 
     Returns:
         Formatted string for MCP tool response
     """
     lines = ["Assembly Instance Positions", "=" * 40, ""]
 
-    if not positions:
+    if not positions and not unmeasured:
         lines.append("No instances found in assembly.")
         return "\n".join(lines)
 
-    lines.append(f"Found {len(positions)} instance(s):\n")
+    lines.append(f"Found {len(positions) + len(unmeasured)} instance(s):\n")
+    if any(" > " in text for text in [*(p.instance_id for p in positions), *unmeasured]):
+        lines.append(
+            "IDs with '>' are inside a subassembly. Tools that move or mate instances need "
+            "the first ID, which is the whole subassembly.\n"
+        )
 
     for p in positions:
         lines.append(f"**{p.name}** (ID: {p.instance_id})")
@@ -189,6 +196,10 @@ def format_positions_report(positions: List[InstancePositionInfo]) -> str:
         )
         lines.append("")
 
+    if unmeasured:
+        lines.append(f"Size could not be read for {len(unmeasured)} instance(s):\n")
+        lines.extend(f"{entry}\n" for entry in unmeasured)
+
     return "\n".join(lines)
 
 
@@ -199,7 +210,7 @@ async def get_assembly_positions(
     workspace_id: str,
     element_id: str,
 ) -> str:
-    """Fetch and format all instance positions in an assembly.
+    """Fetch and format all part positions in an assembly, including subassemblies.
 
     Args:
         assembly_manager: AssemblyManager instance
@@ -212,57 +223,34 @@ async def get_assembly_positions(
         Formatted position report string
     """
     assembly_data = await assembly_manager.get_assembly_definition(
-        document_id, workspace_id, element_id
+        document_id, workspace_id, element_id, params={"includeNonSolids": "true"}
     )
-    root = assembly_data.get("rootAssembly", {})
-    instances = root.get("instances", [])
-    occ_transforms = extract_occurrence_transforms(assembly_data)
-    identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+    parts = placed_parts(assembly_data)
+    boxes, problems = await measure_parts(partstudio_manager, document_id, workspace_id, parts)
 
-    # Fetch bounding boxes, cached by unique part
-    bbox_cache: Dict[tuple, BoundingBox] = {}
-    for inst in instances:
-        if inst.get("type") != "Part" or inst.get("suppressed", False):
-            continue
-        inst_doc_id = inst.get("documentId", document_id)
-        inst_elem_id = inst.get("elementId")
-        inst_part_id = inst.get("partId")
-        if not inst_elem_id or not inst_part_id:
-            continue
-        cache_key = (inst_doc_id, inst_elem_id, inst_part_id)
-        if cache_key not in bbox_cache:
-            try:
-                bbox_data = await partstudio_manager.get_part_bounding_box(
-                    inst_doc_id, workspace_id, inst_elem_id, inst_part_id
-                )
-                bbox_cache[cache_key] = BoundingBox.from_api_response(bbox_data)
-            except Exception as e:
-                logger.warning(f"Could not get bbox for part {inst_part_id}: {e}")
-
-    # Build position info for each instance
     positions: List[InstancePositionInfo] = []
-    for inst in instances:
-        if inst.get("type") != "Part" or inst.get("suppressed", False):
+    unmeasured: List[str] = []
+    for part in parts:
+        x, y, z = (
+            meters * METERS_TO_INCHES for meters in get_position_from_transform(part.transform)
+        )
+        instance_id = " > ".join(part.path)
+        if part.path not in boxes:
+            unmeasured.append(
+                f"**{part.name}** (ID: {instance_id})\n"
+                f'  Position: X={x:.3f}", Y={y:.3f}", Z={z:.3f}"\n'
+                f"  Size unknown: {problems[part.path]}"
+            )
             continue
-        inst_doc_id = inst.get("documentId", document_id)
-        inst_elem_id = inst.get("elementId")
-        inst_part_id = inst.get("partId")
-        cache_key = (inst_doc_id, inst_elem_id, inst_part_id)
-        if cache_key not in bbox_cache:
-            continue
-
-        transform = occ_transforms.get(inst["id"], identity)
-        pos_meters = get_position_from_transform(transform)
-        local_bbox = bbox_cache[cache_key]
-        world_bbox = get_world_aabb(local_bbox, transform)
+        world_bbox = get_world_aabb(boxes[part.path], part.transform)
 
         positions.append(
             InstancePositionInfo(
-                name=inst.get("name", "Unnamed"),
-                instance_id=inst["id"],
-                position_x_inches=pos_meters[0] * METERS_TO_INCHES,
-                position_y_inches=pos_meters[1] * METERS_TO_INCHES,
-                position_z_inches=pos_meters[2] * METERS_TO_INCHES,
+                name=part.name,
+                instance_id=instance_id,
+                position_x_inches=x,
+                position_y_inches=y,
+                position_z_inches=z,
                 size_x_inches=(world_bbox.high_x - world_bbox.low_x) * METERS_TO_INCHES,
                 size_y_inches=(world_bbox.high_y - world_bbox.low_y) * METERS_TO_INCHES,
                 size_z_inches=(world_bbox.high_z - world_bbox.low_z) * METERS_TO_INCHES,
@@ -275,7 +263,7 @@ async def get_assembly_positions(
             )
         )
 
-    return format_positions_report(positions)
+    return format_positions_report(positions, unmeasured)
 
 
 async def set_absolute_position(
