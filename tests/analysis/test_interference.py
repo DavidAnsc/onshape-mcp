@@ -224,7 +224,7 @@ class TestCheckAssemblyInterference:
                 self._make_occurrence("i2", tx=0.5 * 0.0254),  # 0.5" overlap
             ],
         )
-        mock_ps.get_part_bounding_box.return_value = self._inch_bbox(0, 0, 0, 1, 1, 1)
+        mock_ps.get_part_bounding_boxes.return_value = {"p1": self._inch_bbox(0, 0, 0, 1, 1, 1)}
 
         result = await check_assembly_interference(mock_asm, mock_ps, "d", "w", "e")
 
@@ -248,7 +248,7 @@ class TestCheckAssemblyInterference:
                 self._make_occurrence("i2", tx=2 * 0.0254),  # 2" apart, 1" wide parts
             ],
         )
-        mock_ps.get_part_bounding_box.return_value = self._inch_bbox(0, 0, 0, 1, 1, 1)
+        mock_ps.get_part_bounding_boxes.return_value = {"p1": self._inch_bbox(0, 0, 0, 1, 1, 1)}
 
         result = await check_assembly_interference(mock_asm, mock_ps, "d", "w", "e")
 
@@ -268,7 +268,7 @@ class TestCheckAssemblyInterference:
 
         assert result.total_pairs_checked == 0
         assert len(result.warnings) > 0
-        mock_ps.get_part_bounding_box.assert_not_called()
+        mock_ps.get_part_bounding_boxes.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_bbox_caching_same_part(self):
@@ -287,12 +287,12 @@ class TestCheckAssemblyInterference:
                 self._make_occurrence("i3", tx=10 * 0.0254),
             ],
         )
-        mock_ps.get_part_bounding_box.return_value = self._inch_bbox(0, 0, 0, 1, 1, 1)
+        mock_ps.get_part_bounding_boxes.return_value = {"p1": self._inch_bbox(0, 0, 0, 1, 1, 1)}
 
         await check_assembly_interference(mock_asm, mock_ps, "d", "w", "e")
 
-        # Same (doc, elem, part) = only 1 API call
-        assert mock_ps.get_part_bounding_box.call_count == 1
+        # Same Part Studio = only 1 API call
+        assert mock_ps.get_part_bounding_boxes.call_count == 1
 
     @pytest.mark.asyncio
     async def test_suppressed_instances_skipped(self):
@@ -309,7 +309,7 @@ class TestCheckAssemblyInterference:
                 self._make_occurrence("i2"),
             ],
         )
-        mock_ps.get_part_bounding_box.return_value = self._inch_bbox(0, 0, 0, 1, 1, 1)
+        mock_ps.get_part_bounding_boxes.return_value = {"p1": self._inch_bbox(0, 0, 0, 1, 1, 1)}
 
         result = await check_assembly_interference(mock_asm, mock_ps, "d", "w", "e")
 

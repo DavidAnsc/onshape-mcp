@@ -2,14 +2,17 @@
 
 import asyncio
 import base64
-from typing import Any, Dict, List, Tuple
+from typing import Any, Collection, Dict, List, Mapping, Tuple
 
 import numpy as np
 
+from ..analysis.assembly_parts import PartSource, PlacedPart, part_source, placed_parts
 from ..analysis.section import Body, Plane
 from .client import OnshapeClient
 
 _DEFAULT_COLOR = (0.7, 0.7, 0.7)
+
+Color = Tuple[float, float, float]
 
 
 def _vector(value: Any) -> List[float]:
@@ -27,8 +30,19 @@ def _parse_color(appearance: Any) -> Tuple[float, float, float]:
     return (red, green, blue)
 
 
-def parse_bodies(response: Dict[str, Any]) -> Dict[str, Body]:
-    """Convert a `/tessellatedfaces` response to bodies by part ID."""
+def parse_bodies(
+    response: Dict[str, Any],
+    highlight: Collection[str] = (),
+    face_colors: Mapping[str, Color] | None = None,
+) -> Dict[str, Body]:
+    """Convert a `/tessellatedfaces` response to bodies by part ID.
+
+    Args:
+        response: The API response
+        highlight: IDs of faces to draw in the highlight color
+        face_colors: Colors for particular faces, by face ID
+    """
+    face_colors = face_colors or {}
     bodies = {}
     for body in response.get("bodies") or []:
         triangles, normals, faces = [], [], []
@@ -48,6 +62,17 @@ def parse_bodies(response: Dict[str, Any]) -> Dict[str, Body]:
             faces=np.array(faces),
             color=_parse_color(body.get("appearance")),
             solid=str(body.get("bodyType", "SOLID")).upper() == "SOLID",
+            highlighted=frozenset(
+                number
+                for number, face in enumerate(body.get("faces") or [])
+                if face.get("id") in highlight
+            ),
+            face_colors={
+                number: face_colors[face["id"]]
+                for number, face in enumerate(body.get("faces") or [])
+                if face.get("id") in face_colors
+            },
+            part_id=body["id"],
         )
     return bodies
 
@@ -92,90 +117,103 @@ class SectionManager:
         return planes, axes / np.linalg.norm(axes, axis=1, keepdims=True)
 
     async def get_part_studio_bodies(
-        self, document_id: str, workspace_id: str, element_id: str
+        self,
+        document_id: str,
+        workspace_id: str,
+        element_id: str,
+        part_ids: List[str] | None = None,
+        highlight: Collection[str] = (),
+        face_colors: Mapping[str, Color] | None = None,
     ) -> List[Body]:
-        """Get every body in a Part Studio."""
+        """Get the bodies in a Part Studio.
+
+        Args:
+            document_id: Document ID
+            workspace_id: Workspace ID
+            element_id: Part Studio element ID
+            part_ids: Parts to get, if not all of them
+            highlight: IDs of faces to draw in the highlight color
+            face_colors: Colors for particular faces, by face ID
+        """
         response = await self.client.get(
-            f"/api/v10/partstudios/d/{document_id}/w/{workspace_id}/e/{element_id}/tessellatedfaces"
+            f"/api/v10/partstudios/d/{document_id}/w/{workspace_id}/e/{element_id}"
+            "/tessellatedfaces",
+            params={"partId": part_ids} if part_ids else None,
         )
-        return list(parse_bodies(response).values())
+        return list(parse_bodies(response, highlight, face_colors).values())
 
     async def get_assembly_bodies(
-        self, document_id: str, definition: Dict[str, Any], show_all_parts: bool
+        self,
+        document_id: str,
+        definition: Dict[str, Any],
+        show_all_parts: bool,
+        leave_out: Collection[Tuple[str, ...]] = (),
     ) -> Tuple[List[Body], int]:
         """Get every part in an assembly, placed where the assembly has it.
+
+        Args:
+            document_id: Document containing the assembly
+            definition: The assembly definition
+            show_all_parts: Whether to include hidden instances
+            leave_out: Paths of parts or subassemblies not to get
 
         Returns:
             The bodies, and how many parts were left out because their geometry couldn't be read
         """
-        root = definition.get("rootAssembly") or {}
-        assemblies = [root, *(definition.get("subAssemblies") or [])]
-        instances = {
-            instance["id"]: instance
-            for assembly in assemblies
-            for instance in assembly.get("instances") or []
-        }
-        occurrences = root.get("occurrences") or []
-        hidden = {tuple(item["path"]) for item in occurrences if item.get("hidden")}
+        placed = [
+            part
+            for part in placed_parts(definition, include_hidden=show_all_parts)
+            if not any(part.path[: len(path)] == path for path in leave_out)
+        ]
+        bodies, problems = await self.get_placed_bodies(document_id, placed)
+        errors = [problem for problem in problems.values() if isinstance(problem, BaseException)]
+        if errors and not bodies:
+            raise errors[0]
+        return list(bodies.values()), len(placed) - len(bodies)
 
-        parts = []
-        for item in occurrences:
-            path = tuple(item["path"])
-            instance = instances.get(path[-1]) or {}
-            if instance.get("type") != "Part" or instance.get("suppressed"):
-                continue
-            if not show_all_parts and any(path[:i] in hidden for i in range(1, len(path) + 1)):
-                continue
-            source = self._source(document_id, instance)
-            parts.append((source, instance["partId"], item["transform"]))
+    async def get_placed_bodies(
+        self, document_id: str, placed: List[PlacedPart]
+    ) -> Tuple[Dict[Tuple[str, ...], Body], Dict[Tuple[str, ...], BaseException | None]]:
+        """Get the geometry of parts, placed where the assembly has them.
 
-        # Copies share a source, so fetch each source once, for just the parts used.
-        needed: Dict[Tuple[str, str, str], List[str]] = {}
-        for source, part_id, _ in parts:
-            ids = needed.setdefault(source, [])
-            if part_id not in ids:
-                ids.append(part_id)
+        Copies share a source, so each source is fetched once, for just the parts used.
+
+        Returns:
+            Bodies by part path, and for the parts whose geometry couldn't be read, the error
+            by part path, or None if Onshape didn't send any geometry
+        """
+        needed: Dict[PartSource, List[PlacedPart]] = {}
+        problems: Dict[Tuple[str, ...], BaseException | None] = {}
+        for part in placed:
+            if part.instance.get("elementId") and part.instance.get("partId"):
+                source = part_source(document_id, "", part.instance)
+                needed.setdefault(source, []).append(part)
+            else:
+                problems[part.path] = None
         responses = await asyncio.gather(
-            *(self._get_source(source, ids) for source, ids in needed.items()),
+            *(
+                self._get_source(source, list(dict.fromkeys(p.instance["partId"] for p in parts)))
+                for source, parts in needed.items()
+            ),
             return_exceptions=True,
         )
-        errors = [r for r in responses if isinstance(r, BaseException)]
-        if errors and len(errors) == len(responses):
-            raise errors[0]
-        fetched = {
-            source: {} if isinstance(response, BaseException) else response
-            for source, response in zip(needed, responses)
-        }
+        bodies = {}
+        for parts, response in zip(needed.values(), responses):
+            for part in parts:
+                if isinstance(response, BaseException):
+                    problems[part.path] = response
+                elif part.instance["partId"] in response:
+                    body = response[part.instance["partId"]]
+                    bodies[part.path] = _place(body, part.transform)
+                else:
+                    problems[part.path] = None
+        return {p.path: bodies[p.path] for p in placed if p.path in bodies}, problems
 
-        bodies = [
-            _place(fetched[source][part_id], transform)
-            for source, part_id, transform in parts
-            if part_id in fetched[source]
-        ]
-        return bodies, len(parts) - len(bodies)
-
-    @staticmethod
-    def _source(document_id: str, instance: Dict[str, Any]) -> Tuple[str, str, str]:
-        """Path, configuration and linking document for an instance's Part Studio."""
-        source_document = instance.get("documentId") or document_id
-        if instance.get("documentVersion"):
-            state = f"v/{instance['documentVersion']}"
-        else:
-            state = f"m/{instance['documentMicroversion']}"
-        path = f"/api/v10/partstudios/d/{source_document}/{state}/e/{instance['elementId']}"
-        configuration = instance.get("fullConfiguration") or instance.get("configuration") or ""
-        if configuration == "default":
-            configuration = ""
-        link = document_id if source_document != document_id else ""
-        return path, configuration, link
-
-    async def _get_source(
-        self, source: Tuple[str, str, str], part_ids: List[str]
-    ) -> Dict[str, Body]:
-        path, configuration, link = source
+    async def _get_source(self, source: PartSource, part_ids: List[str]) -> Dict[str, Body]:
+        path = f"/api/v10/partstudios/d/{source.document_id}/{source.state}/e/{source.element_id}"
         params: Dict[str, Any] = {"partId": part_ids}
-        if configuration:
-            params["configuration"] = configuration
-        if link:
-            params["linkDocumentId"] = link
+        if source.configuration:
+            params["configuration"] = source.configuration
+        if source.link_document_id:
+            params["linkDocumentId"] = source.link_document_id
         return parse_bodies(await self.client.get(f"{path}/tessellatedfaces", params=params))

@@ -6,7 +6,7 @@ Enhanced Model Context Protocol (MCP) server for programmatic CAD modeling with 
 
 This MCP server provides comprehensive programmatic access to Onshape's REST API, enabling:
 
-### Core Capabilities (55 tools)
+### Core Capabilities (68 tools)
 
 - **Document Discovery** - Search and list projects, find Part Studios, navigate workspaces
 - **Parametric Sketches** - Rectangles, circles, lines, and arcs on standard planes
@@ -58,6 +58,30 @@ Or create a `.env` file:
 ONSHAPE_ACCESS_KEY=your_access_key
 ONSHAPE_SECRET_KEY=your_secret_key
 ```
+
+### Rust version
+
+`rust/` holds the same server as one small program: the same 68 tools with the same results, in
+far less memory. New work goes there. The Python version is frozen, and kept as a fallback and
+as the reference that the Rust tests compare with.
+
+```bash
+cd rust
+cargo build --release              # needs Rust 1.88 or higher
+target/release/onshape-mcp         # over stdio
+target/release/onshape-mcp --http --port 3000  # over streamable HTTP, at /mcp
+```
+
+It reads these settings from the environment, or from a `.env` file in the folder it starts in:
+
+| Setting | Meaning |
+|---|---|
+| `ONSHAPE_ACCESS_KEY`, `ONSHAPE_SECRET_KEY` | Onshape API keys |
+| `ONSHAPE_MCP_PATH` | Path for HTTP, `/mcp` by default. Anyone who knows it can use the server |
+| `ONSHAPE_MCP_ALLOWED_HOSTS` | Host names to accept besides localhost, separated by commas |
+
+HTTP has no sign-in of its own, and sessions close after 15 idle minutes. The older `--sse` mode
+exists only in Python.
 
 ## Getting Onshape API Keys
 
@@ -125,6 +149,7 @@ For complete setup instructions, see [docs/QUICK_START.md](docs/QUICK_START.md).
 | `get_parts` | Get all parts from a Part Studio |
 | `create_document` | Create a new Onshape document |
 | `create_part_studio` | Create a new Part Studio in a document |
+| `create_version` | Save a named version of a document, to compare with or return to |
 
 ### Assembly Tools
 
@@ -142,16 +167,25 @@ For complete setup instructions, see [docs/QUICK_START.md](docs/QUICK_START.md).
 | `create_revolute_mate` | Create a rotational mate. First instance rotates relative to second. |
 | `create_cylindrical_mate` | Create a slide+rotate mate. First instance moves relative to second. |
 | `delete_feature` | Delete a feature (mate, mate connector, etc.) from an assembly or Part Studio |
+| `insert_hardware` | Copy a correctly placed screw or nut into other holes like the one it is in |
 
 ### Assembly Analysis Tools
 
 | Tool | Description |
 |------|-------------|
-| `get_assembly_positions` | Get positions, sizes, and bounds of all instances (in inches) |
-| `get_assembly_features` | Get all features with their state (OK/ERROR/SUPPRESSED) |
+| `get_assembly_positions` | Get positions, rotations, sizes, and bounds of every part, including in subassemblies (in inches) |
+| `get_assembly_features` | Get all features with their state (OK/ERROR/SUPPRESSED), and what may clash with failing ones |
 | `get_body_details` | Get face IDs, surface types, normals, and origins for all parts |
 | `get_face_coordinate_system` | Query the outward-facing coordinate system for a specific face |
-| `check_assembly_interference` | Check for overlapping/interfering parts using bounding box detection |
+| `check_assembly_interference` | Check for overlapping/interfering parts using bounding boxes, or their real shapes with `exact` |
+| `check_hole_fit` | Check every screw, bolt and nut against the holes it sits in |
+| `get_mass_properties` | Get the mass and center of gravity of an assembly or Part Studio |
+| `compare_assembly` | Prove what moved, appeared, disappeared or broke between two moments |
+| `apply_assembly_changes` | Create groups, delete mates, and delete or suppress parts in one call, undone automatically if anything moves or breaks |
+| `explain_feature` | Explain what a Part Studio feature does: parts changed, amount, place, holes and faces |
+| `apply_renames` | Rename features, parts and the tab of a Part Studio in one call, undone automatically if anything breaks |
+| `get_part_outline` | List parts with size, holes, the features that shaped them and where they are used |
+| `capture_highlighted_screenshot` | Show several parts or features in different colors, with a legend |
 
 ### Sketch Tools
 
@@ -184,6 +218,7 @@ All sketch tools support `plane` (Front/Top/Right) and `name` parameters. Dimens
 | `get_variables` | Get all variables from a Part Studio variable table |
 | `set_variable` | Set or update a variable (e.g., `"0.75 in"`) |
 | `get_features` | Get all features from a Part Studio |
+| `delete_features` | Delete several Part Studio features in one call, undone automatically if anything breaks |
 
 ### FeatureScript Tools
 
@@ -198,6 +233,7 @@ All sketch tools support `plane` (Front/Top/Right) and `name` parameters. Dimens
 |------|-------------|
 | `export_part_studio` | Export to STL, STEP, PARASOLID, GLTF, or OBJ (optional `partId` filter) |
 | `export_assembly` | Export to STL, STEP, or GLTF |
+| `download_export` | Save a finished export to a file |
 
 ## Architecture
 
@@ -227,7 +263,7 @@ onshape_mcp/
 │   └── face_cs.py        # Face coordinate system queries
 ├── tools/
 │   └── __init__.py       # MCP tool definitions
-└── server.py             # Main MCP server (55 tools)
+└── server.py             # Main MCP server (68 tools)
 ```
 
 ## Examples

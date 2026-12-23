@@ -27,9 +27,25 @@ from .api.assemblies import AssemblyManager
 from .api.featurescript import FeatureScriptManager
 from .api.export import ExportManager
 from .api.visuals import VisualsManager
+from .api.history import HistoryManager
+from .api.mass import MassManager
 from .api.organize import OrganizeManager
 from .api.section import SectionManager
+from .instructions import INSTRUCTIONS
+from .tools.batch import BATCH_TOOL_NAMES, BATCH_TOOLS, call_batch_tool
+from .tools.compare import COMPARE_TOOL_NAMES, COMPARE_TOOLS, call_compare_tool
+from .tools.delete import DELETE_TOOL_NAMES, DELETE_TOOLS, call_delete_tool
+from .tools.exact_interference import call_exact_interference
+from .tools.explain import EXPLAIN_TOOL_NAMES, EXPLAIN_TOOLS, call_explain_tool
+from .tools.export import EXPORT_TOOL_NAMES, EXPORT_TOOLS, call_export_tool
+from .tools.hardware import HARDWARE_TOOL_NAMES, HARDWARE_TOOLS, call_hardware_tool
+from .tools.highlight import HIGHLIGHT_TOOL_NAMES, HIGHLIGHT_TOOLS, call_highlight_tool
+from .tools.hole_fit import HOLE_FIT_TOOL_NAMES, HOLE_FIT_TOOLS, call_hole_fit_tool
+from .tools.mass import MASS_TOOL_NAMES, MASS_TOOLS, call_mass_tool
 from .tools.organize import ORGANIZE_TOOL_NAMES, ORGANIZE_TOOLS, call_organize_tool
+from .tools.parts import PARTS_TOOL_NAMES, PARTS_TOOLS, call_parts_tool
+from .tools.reasons import assembly_reasons, is_problem
+from .tools.rename import RENAME_TOOL_NAMES, RENAME_TOOLS, call_rename_tool
 from .tools.section import SECTION_TOOL_NAMES, SECTION_TOOLS, call_section_tool
 from .builders.mate import MateBuilder, MateConnectorBuilder, MateType, build_transform_matrix
 from .builders.fillet import FilletBuilder
@@ -51,7 +67,7 @@ logger.add(
 
 
 # Initialize server
-app = Server("onshape-mcp")
+app = Server("onshape-mcp", instructions=INSTRUCTIONS)
 
 # Initialize Onshape client
 _ak = os.getenv("ONSHAPE_ACCESS_KEY", "")
@@ -67,6 +83,8 @@ export_manager = ExportManager(client)
 visuals_manager = VisualsManager(client)
 organize_manager = OrganizeManager(client)
 section_manager = SectionManager(client)
+history_manager = HistoryManager(client)
+mass_manager = MassManager(client)
 
 
 async def _create_axis_edge(document_id: str, workspace_id: str, element_id: str, axis: str) -> str:
@@ -279,7 +297,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="delete_feature",
-            description="Delete a feature from a Part Studio or Assembly",
+            description="Delete a feature from a Part Studio or Assembly, without checking the result. For several, use delete_features (Part Studio) or apply_assembly_changes (Assembly), which can undo.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -1225,7 +1243,7 @@ async def list_tools() -> list[Tool]:
         # === Export Tools ===
         Tool(
             name="export_part_studio",
-            description="Export a Part Studio to STL, STEP, or other format",
+            description="Start exporting a Part Studio to STL (in millimeters), STEP, or other format. Then save the file with download_export",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -1248,7 +1266,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="export_assembly",
-            description="Export an Assembly to STL, STEP, or other format",
+            description="Start exporting an Assembly to STL (in millimeters), STEP, or other format. Then save the file with download_export",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -1280,10 +1298,25 @@ async def list_tools() -> list[Tool]:
                         "description": "iso/isometric, a named view (top/bottom/front/back/left/right), or a raw 12-number view matrix",
                         "default": "iso",
                     },
-                    "outputWidth": {"type": "integer", "description": "Image width in pixels", "default": 800},
-                    "outputHeight": {"type": "integer", "description": "Image height in pixels", "default": 600},
-                    "showAllParts": {"type": "boolean", "description": "Show all parts regardless of visibility settings", "default": True},
-                    "outputPath": {"type": "string", "description": "Optional local file path to also save the PNG to"},
+                    "outputWidth": {
+                        "type": "integer",
+                        "description": "Image width in pixels",
+                        "default": 800,
+                    },
+                    "outputHeight": {
+                        "type": "integer",
+                        "description": "Image height in pixels",
+                        "default": 600,
+                    },
+                    "showAllParts": {
+                        "type": "boolean",
+                        "description": "Show all parts regardless of visibility settings",
+                        "default": True,
+                    },
+                    "outputPath": {
+                        "type": "string",
+                        "description": "Optional local file path to also save the PNG to",
+                    },
                 },
                 "required": ["documentId", "workspaceId", "elementId"],
             },
@@ -1302,30 +1335,50 @@ async def list_tools() -> list[Tool]:
                         "description": "iso/isometric, a named view (top/bottom/front/back/left/right), or a raw 12-number view matrix",
                         "default": "iso",
                     },
-                    "outputWidth": {"type": "integer", "description": "Image width in pixels", "default": 800},
-                    "outputHeight": {"type": "integer", "description": "Image height in pixels", "default": 600},
-                    "showAllParts": {"type": "boolean", "description": "Show all parts regardless of visibility settings", "default": True},
-                    "outputPath": {"type": "string", "description": "Optional local file path to also save the PNG to"},
+                    "outputWidth": {
+                        "type": "integer",
+                        "description": "Image width in pixels",
+                        "default": 800,
+                    },
+                    "outputHeight": {
+                        "type": "integer",
+                        "description": "Image height in pixels",
+                        "default": 600,
+                    },
+                    "showAllParts": {
+                        "type": "boolean",
+                        "description": "Show all parts regardless of visibility settings",
+                        "default": True,
+                    },
+                    "outputPath": {
+                        "type": "string",
+                        "description": "Optional local file path to also save the PNG to",
+                    },
                 },
                 "required": ["documentId", "workspaceId", "elementId"],
             },
         ),
         Tool(
             name="check_assembly_interference",
-            description="Check for overlapping/interfering parts in an assembly using bounding box detection. Returns which parts overlap and by how much.",
+            description="Check for overlapping/interfering parts in an assembly, including inside subassemblies, using bounding box detection. Returns which parts overlap and by how much, and names any part it could not check. Bounding boxes of hollow, round or tilted parts overlap a lot without touching: set exact to intersect the real shapes instead.",
             inputSchema={
                 "type": "object",
                 "properties": {
                     "documentId": {"type": "string", "description": "Document ID"},
                     "workspaceId": {"type": "string", "description": "Workspace ID"},
                     "elementId": {"type": "string", "description": "Assembly element ID"},
+                    "exact": {
+                        "type": "boolean",
+                        "description": "Find true overlaps from the parts' real shapes. Slower, with an extra request per Part Studio",
+                        "default": False,
+                    },
                 },
                 "required": ["documentId", "workspaceId", "elementId"],
             },
         ),
         Tool(
             name="get_assembly_positions",
-            description="Get positions, sizes, and world-space bounds of all instances in an assembly (in inches)",
+            description="Get positions, rotations, sizes, and world-space bounds of every part in an assembly, including those inside subassemblies (in inches and degrees). To check whether an edit moved anything, use compare_assembly.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -1436,6 +1489,17 @@ async def list_tools() -> list[Tool]:
         ),
         *ORGANIZE_TOOLS,
         *SECTION_TOOLS,
+        *COMPARE_TOOLS,
+        *BATCH_TOOLS,
+        *EXPLAIN_TOOLS,
+        *RENAME_TOOLS,
+        *PARTS_TOOLS,
+        *HIGHLIGHT_TOOLS,
+        *MASS_TOOLS,
+        *HOLE_FIT_TOOLS,
+        *HARDWARE_TOOLS,
+        *EXPORT_TOOLS,
+        *DELETE_TOOLS,
     ]
 
 
@@ -1549,7 +1613,7 @@ async def _create_mate(
         first_offset: Optional (x, y, z) offset in inches from first face centroid
         second_offset: Optional (x, y, z) offset in inches from second face centroid
 
-    Returns the mate feature ID.
+    Returns the mate feature ID, followed by the likely reason if Onshape reports a problem.
     """
     # Create explicit mate connector on a face of the first instance
     mc1 = MateConnectorBuilder(
@@ -1595,7 +1659,17 @@ async def _create_mate(
         element_id=element_id,
         feature_data=mate.build(),
     )
-    return result.get("feature", {}).get("featureId", "unknown")
+    mate_id = result.get("feature", {}).get("featureId", "unknown")
+    status = (result.get("featureState") or {}).get("featureStatus", "OK")
+    if not is_problem(status):
+        return mate_id
+    reasons = await assembly_reasons(
+        (document_id, workspace_id, element_id),
+        assembly_manager,
+        [mate_id],
+        [first_instance_id, second_instance_id],
+    )
+    return f"{mate_id}\nIts state is {status}. {reasons[mate_id]}"
 
 
 @app.call_tool()
@@ -3056,12 +3130,19 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent | ImageConten
                 show_all_parts=arguments.get("showAllParts", True),
                 output_path=arguments.get("outputPath"),
             )
-            content: list[Any] = [ImageContent(type="image", data=result["data"], mimeType=result["mimeType"])]
+            content: list[Any] = [
+                ImageContent(type="image", data=result["data"], mimeType=result["mimeType"])
+            ]
             if result.get("path"):
                 content.append(TextContent(type="text", text=f"Saved to {result['path']}"))
             return content
         except httpx.HTTPStatusError as e:
-            return [TextContent(type="text", text=f"Error capturing screenshot: API returned {e.response.status_code}.")]
+            return [
+                TextContent(
+                    type="text",
+                    text=f"Error capturing screenshot: API returned {e.response.status_code}.",
+                )
+            ]
         except Exception as e:
             return [TextContent(type="text", text=f"Error capturing screenshot: {str(e)}")]
 
@@ -3077,12 +3158,19 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent | ImageConten
                 show_all_parts=arguments.get("showAllParts", True),
                 output_path=arguments.get("outputPath"),
             )
-            content: list[Any] = [ImageContent(type="image", data=result["data"], mimeType=result["mimeType"])]
+            content: list[Any] = [
+                ImageContent(type="image", data=result["data"], mimeType=result["mimeType"])
+            ]
             if result.get("path"):
                 content.append(TextContent(type="text", text=f"Saved to {result['path']}"))
             return content
         except httpx.HTTPStatusError as e:
-            return [TextContent(type="text", text=f"Error capturing screenshot: API returned {e.response.status_code}.")]
+            return [
+                TextContent(
+                    type="text",
+                    text=f"Error capturing screenshot: API returned {e.response.status_code}.",
+                )
+            ]
         except Exception as e:
             return [TextContent(type="text", text=f"Error capturing screenshot: {str(e)}")]
 
@@ -3110,6 +3198,11 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent | ImageConten
             ]
         except Exception as e:
             return [TextContent(type="text", text=f"Error exporting: {str(e)}")]
+
+    elif name == "check_assembly_interference" and arguments.get("exact"):
+        return await call_exact_interference(
+            arguments, assembly_manager, partstudio_manager, section_manager
+        )
 
     elif name == "check_assembly_interference":
         try:
@@ -3325,6 +3418,18 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent | ImageConten
             if not features:
                 return [TextContent(type="text", text="No features found in assembly.")]
 
+            failing = [
+                feat["featureId"]
+                for feat in features
+                if feat.get("featureId") in feature_states
+                and not feat.get("suppressed")
+                and is_problem(feature_states[feat["featureId"]].get("featureStatus", "OK"))
+            ]
+            reasons = {}
+            if failing:
+                ids = (arguments["documentId"], arguments["workspaceId"], arguments["elementId"])
+                reasons = await assembly_reasons(ids, assembly_manager, failing)
+
             feature_lines = []
             for i, feat in enumerate(features, 1):
                 feat_type = feat.get("typeName", feat.get("btType", "unknown"))
@@ -3343,6 +3448,9 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent | ImageConten
                         if p.get("parameterId") == "mateType":
                             line += f" | Type: {p.get('value', 'N/A')}"
                             break
+
+                if feat_id in reasons:
+                    line += f"\n   {reasons[feat_id]}"
 
                 feature_lines.append(line)
 
@@ -3401,10 +3509,72 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent | ImageConten
             return [TextContent(type="text", text=f"Error querying face CS: {str(e)}")]
 
     elif name in ORGANIZE_TOOL_NAMES:
-        return await call_organize_tool(name, arguments, organize_manager, assembly_manager)
+        return await call_organize_tool(
+            name, arguments, organize_manager, assembly_manager, history_manager
+        )
 
     elif name in SECTION_TOOL_NAMES:
         return await call_section_tool(name, arguments, section_manager, assembly_manager)
+
+    elif name in COMPARE_TOOL_NAMES:
+        return await call_compare_tool(name, arguments, assembly_manager, document_manager)
+
+    elif name in BATCH_TOOL_NAMES:
+        return await call_batch_tool(
+            name, arguments, assembly_manager, organize_manager, document_manager
+        )
+
+    elif name in EXPLAIN_TOOL_NAMES:
+        return await call_explain_tool(
+            name, arguments, organize_manager, history_manager, section_manager
+        )
+
+    elif name in RENAME_TOOL_NAMES:
+        return await call_rename_tool(
+            name, arguments, organize_manager, history_manager, document_manager
+        )
+
+    elif name in PARTS_TOOL_NAMES:
+        return await call_parts_tool(
+            name, arguments, organize_manager, history_manager, document_manager, assembly_manager
+        )
+
+    elif name in HIGHLIGHT_TOOL_NAMES:
+        return await call_highlight_tool(
+            name, arguments, organize_manager, history_manager, section_manager
+        )
+
+    elif name in DELETE_TOOL_NAMES:
+        return await call_delete_tool(
+            name,
+            arguments,
+            partstudio_manager,
+            organize_manager,
+            history_manager,
+            document_manager,
+        )
+
+    elif name in MASS_TOOL_NAMES:
+        return await call_mass_tool(
+            name, arguments, mass_manager, assembly_manager, history_manager
+        )
+
+    elif name in HOLE_FIT_TOOL_NAMES:
+        return await call_hole_fit_tool(name, arguments, assembly_manager, history_manager)
+
+    elif name in HARDWARE_TOOL_NAMES:
+        return await call_hardware_tool(
+            name,
+            arguments,
+            assembly_manager,
+            organize_manager,
+            document_manager,
+            history_manager,
+            partstudio_manager,
+        )
+
+    elif name in EXPORT_TOOL_NAMES:
+        return await call_export_tool(name, arguments, export_manager)
 
     else:
         raise ValueError(f"Unknown tool: {name}")

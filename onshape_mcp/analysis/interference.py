@@ -1,35 +1,14 @@
 """Assembly interference detection using AABB overlap checks."""
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from typing import List, Optional, Tuple
 
-from loguru import logger
+from .assembly_parts import BoundingBox, PlacedPart, measure_parts, placed_parts
 
 METERS_TO_INCHES = 1.0 / 0.0254
 
-
-@dataclass
-class BoundingBox:
-    """Axis-aligned bounding box in meters."""
-
-    low_x: float
-    low_y: float
-    low_z: float
-    high_x: float
-    high_y: float
-    high_z: float
-
-    @classmethod
-    def from_api_response(cls, data: Dict[str, Any]) -> "BoundingBox":
-        """Create from Onshape API response dict."""
-        return cls(
-            low_x=data["lowX"],
-            low_y=data["lowY"],
-            low_z=data["lowZ"],
-            high_x=data["highX"],
-            high_y=data["highY"],
-            high_z=data["highZ"],
-        )
+# Boxes of hollow parts overlap everything inside them, so a large assembly has many.
+_MAX_OVERLAPS_SHOWN = 50
 
 
 @dataclass
@@ -165,90 +144,48 @@ async def check_assembly_interference(
     assembly_data = await assembly_manager.get_assembly_definition(
         document_id, workspace_id, element_id
     )
-    root_assembly = assembly_data.get("rootAssembly", {})
-    instances = root_assembly.get("instances", [])
-    occurrences = root_assembly.get("occurrences", [])
+    parts = placed_parts(assembly_data)
 
-    if len(instances) < 2:
+    if len(parts) < 2:
         return InterferenceResult(
-            total_instances=len(instances),
+            total_instances=len(parts),
             total_pairs_checked=0,
             warnings=["Need at least 2 instances for interference check."],
         )
 
-    # Build occurrence transform map (instance_id -> transform matrix)
-    occurrence_transforms: Dict[str, List[float]] = {}
-    for occ in occurrences:
-        path = occ.get("path", [])
-        if len(path) == 1:
-            occurrence_transforms[path[0]] = occ.get("transform")
-
-    # Fetch bounding boxes, cached by (doc_id, elem_id, part_id)
-    bbox_cache: Dict[Tuple[str, str, str], BoundingBox] = {}
-
-    for inst in instances:
-        if inst.get("type") != "Part" or inst.get("suppressed", False):
-            continue
-
-        inst_doc_id = inst.get("documentId", document_id)
-        inst_elem_id = inst.get("elementId")
-        inst_part_id = inst.get("partId")
-
-        if not inst_elem_id or not inst_part_id:
-            continue
-
-        cache_key = (inst_doc_id, inst_elem_id, inst_part_id)
-        if cache_key not in bbox_cache:
-            try:
-                bbox_data = await partstudio_manager.get_part_bounding_box(
-                    inst_doc_id, workspace_id, inst_elem_id, inst_part_id
-                )
-                bbox_cache[cache_key] = BoundingBox.from_api_response(bbox_data)
-            except Exception as e:
-                logger.warning(f"Could not get bbox for part {inst_part_id}: {e}")
-
-    # Compute world-space AABBs
-    identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
-    world_bboxes: List[Tuple[Dict[str, Any], BoundingBox]] = []
-
-    for inst in instances:
-        if inst.get("type") != "Part" or inst.get("suppressed", False):
-            continue
-
-        inst_doc_id = inst.get("documentId", document_id)
-        inst_elem_id = inst.get("elementId")
-        inst_part_id = inst.get("partId")
-        cache_key = (inst_doc_id, inst_elem_id, inst_part_id)
-
-        if cache_key not in bbox_cache:
-            continue
-
-        local_bbox = bbox_cache[cache_key]
-        transform = occurrence_transforms.get(inst["id"], identity)
-        world_bbox = get_world_aabb(local_bbox, transform)
-        world_bboxes.append((inst, world_bbox))
+    boxes, problems = await measure_parts(partstudio_manager, document_id, workspace_id, parts)
+    world_bboxes: List[Tuple[PlacedPart, BoundingBox]] = [
+        (part, get_world_aabb(boxes[part.path], part.transform))
+        for part in parts
+        if part.path in boxes
+    ]
 
     # Check all pairs
     result = InterferenceResult(
         total_instances=len(world_bboxes),
         total_pairs_checked=0,
+        warnings=[
+            f"NOT CHECKED: {part.name} ({problems[part.path]})"
+            for part in parts
+            if part.path in problems
+        ],
     )
 
     for i in range(len(world_bboxes)):
         for j in range(i + 1, len(world_bboxes)):
             result.total_pairs_checked += 1
-            inst_a, bbox_a = world_bboxes[i]
-            inst_b, bbox_b = world_bboxes[j]
+            part_a, bbox_a = world_bboxes[i]
+            part_b, bbox_b = world_bboxes[j]
 
             overlap = check_overlap(bbox_a, bbox_b)
             if overlap is not None:
                 ox, oy, oz = overlap
                 result.overlaps.append(
                     OverlapInfo(
-                        instance_a_name=inst_a.get("name", "Unknown"),
-                        instance_a_id=inst_a["id"],
-                        instance_b_name=inst_b.get("name", "Unknown"),
-                        instance_b_id=inst_b["id"],
+                        instance_a_name=part_a.name,
+                        instance_a_id=" > ".join(part_a.path),
+                        instance_b_name=part_b.name,
+                        instance_b_id=" > ".join(part_b.path),
                         overlap_x_inches=ox * METERS_TO_INCHES,
                         overlap_y_inches=oy * METERS_TO_INCHES,
                         overlap_z_inches=oz * METERS_TO_INCHES,
@@ -282,12 +219,19 @@ def format_interference_result(result: InterferenceResult) -> str:
     lines.append(f"Checked {result.total_instances} instances ({result.total_pairs_checked} pairs)")
     lines.append("")
 
-    if not result.overlaps:
+    if not result.overlaps and result.warnings:
+        lines.append("No overlaps detected among the instances that were checked.")
+    elif not result.overlaps:
         lines.append("No overlaps detected. All parts are properly spaced.")
     else:
         lines.append(f"FOUND {len(result.overlaps)} OVERLAP(S):")
+        shown = result.overlaps
+        if len(shown) > _MAX_OVERLAPS_SHOWN:
+            shown = sorted(shown, key=lambda ov: ov.overlap_volume_cubic_inches, reverse=True)
+            shown = shown[:_MAX_OVERLAPS_SHOWN]
+            lines.append(f"Showing only the {_MAX_OVERLAPS_SHOWN} largest.")
         lines.append("")
-        for i, ov in enumerate(result.overlaps, 1):
+        for i, ov in enumerate(shown, 1):
             lines.append(f'Overlap {i}: "{ov.instance_a_name}" and "{ov.instance_b_name}"')
             lines.append(
                 f'  Penetration: X={ov.overlap_x_inches:.3f}", '
@@ -311,6 +255,6 @@ def format_interference_result(result: InterferenceResult) -> str:
     lines.append(
         "Note: Uses AABB (axis-aligned bounding box) detection. "
         "Exact for axis-aligned rectangular parts. "
-        "For rotated parts, may report false positives."
+        "For rotated or hollow parts, and fasteners in holes, may report false positives."
     )
     return "\n".join(lines)

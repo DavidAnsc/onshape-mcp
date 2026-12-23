@@ -6,8 +6,8 @@ screenshots are drawn here from the triangles Onshape returns. No API calls.
 
 import struct
 import zlib
-from dataclasses import dataclass
-from typing import List, Tuple
+from dataclasses import dataclass, field, replace
+from typing import Dict, FrozenSet, List, Tuple
 
 import numpy as np
 
@@ -24,6 +24,7 @@ _VIEWS = {
 }
 
 _LIGHT = np.array([-0.3, 0.5, 0.8]) / np.linalg.norm([-0.3, 0.5, 0.8])
+_HIGHLIGHT_COLOR = (1.0, 0.5, 0.0)
 _SUPERSAMPLE = 2
 _MARGIN = 0.04
 _MAX_FRAGMENTS = 2_000_000
@@ -37,6 +38,9 @@ class Body:
     faces: np.ndarray  # (n,) number of the face each triangle belongs to
     color: Tuple[float, float, float] = (0.7, 0.7, 0.7)
     solid: bool = True  # False for surfaces, which have no inside to fill
+    highlighted: FrozenSet[int] = frozenset()  # face numbers to draw in the highlight color
+    face_colors: Dict[int, Tuple[float, float, float]] = field(default_factory=dict)
+    part_id: str = ""
 
 
 @dataclass
@@ -95,7 +99,7 @@ def cut(body: Body, plane: Plane, toward_viewer: np.ndarray) -> Body:
         else:
             pieces += [np.stack([ab, b, c], axis=1), np.stack([ab, c, ac], axis=1)]
             piece_faces += [faces[rows], faces[rows]]
-    return Body(np.concatenate(pieces), np.concatenate(piece_faces), body.color, body.solid)
+    return replace(body, triangles=np.concatenate(pieces), faces=np.concatenate(piece_faces))
 
 
 def _nearest_triangles(
@@ -205,6 +209,13 @@ def render_section(
     face_offsets = np.cumsum([0] + [int(b.faces.max(initial=-1)) + 1 for b in bodies[:-1]])
     face_index = np.concatenate([b.faces for b in bodies]) + face_offsets[body_index]
     colors = np.array([body.color for body in bodies])[body_index]
+    highlighted = np.concatenate([np.isin(b.faces, list(b.highlighted)) for b in bodies])
+    face_colors = np.where(highlighted[:, None], _HIGHLIGHT_COLOR, colors)
+    for index, body in enumerate(bodies):
+        for number, color in body.face_colors.items():
+            face_colors[(body_index == index) & (face_index == face_offsets[index] + number)] = (
+                color
+            )
     solid = np.array([body.solid for body in bodies])[body_index]
 
     wide, high = width * _SUPERSAMPLE, height * _SUPERSAMPLE
@@ -226,7 +237,7 @@ def render_section(
     nearest = _nearest_triangles(corners, bias, wide, high)
 
     light = 0.45 + 0.55 * np.abs(normals @ _LIGHT)
-    shades = colors * light[:, None]
+    shades = face_colors * light[:, None]
     image = np.where((nearest >= 0)[..., None], shades[nearest], 1.0)
 
     is_cut = (nearest >= 0) & cut_open[nearest]

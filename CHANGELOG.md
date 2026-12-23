@@ -20,6 +20,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `capture_section_screenshot`: screenshot of a Part Studio or Assembly with a section applied,
   using either a default plane or a section saved in a named view. Onshape's screenshot API
   can't apply sections, so the image is drawn locally, which adds `numpy` as a dependency.
+- `compare_assembly`: compares every part's position and rotation, and every top-level mate's
+  state, between two moments in a document's history.
+- `apply_assembly_changes`: creates groups and deletes mates in one call, and puts the assembly
+  back if a step fails, a part moves or another mate breaks.
+- `explain_feature`: compares a Part Studio just before and after a feature to say which parts it
+  changes, by how much and where, with an optional section picture. `get_feature_outline` now also
+  shows which holes and faces each feature made on which part.
+- `apply_renames`: renames features, parts and the tab of a Part Studio in one call, checks that
+  nothing else changed, and puts the old names back if a step fails. `rename_features` now refuses
+  variables and stops when Onshape's request limit is reached.
+- `get_part_outline`: lists a Part Studio's parts with size, holes and faces, the features that
+  shaped each one, and where assemblies in the document use it.
+- `capture_highlighted_screenshot`: shows up to 8 parts or features of a Part Studio in different
+  colors, with a legend, optionally cut open.
+- The feature, part and assembly outlines end with what needs attention: default and duplicate
+  names, features that fail or are suppressed, and hardware that isn't in a group.
+- The server now sends agents instructions for tidying up models: the order of work, when to use
+  each batch tool, and a naming convention (in `onshape_mcp/instructions.py`).
+- `create_version`: saves a named version of a document, to compare with or return to.
+- `get_assembly_positions` also gives each part's rotation in degrees.
+- `capture_section_screenshot` can hide parts with `hide`, with or without a section.
+- Tools that report a failing mate, group or feature now say what probably clashes with it.
+  Onshape gives no reason for assembly errors, so this lists what else holds the same parts.
+- `apply_assembly_changes` can also delete, suppress and unsuppress instances.
+- `delete_features`: deletes several Part Studio features in one call. Refuses if a remaining
+  feature uses them, and puts them back if something breaks.
+- `get_mass_properties`: mass and center of gravity of an assembly or Part Studio. Names the
+  parts without a material and marks the result as incomplete.
+- `check_hole_fit`: compares every screw, bolt and nut with the holes it sits in, using ISO 273
+  clearance holes and coarse thread tap drills.
+- `check_assembly_interference` can find true overlaps with `exact`, by intersecting the parts'
+  meshes. This adds `manifold3d` as a dependency.
+- `insert_hardware`: copies a correctly placed screw or nut into other holes like the one it is
+  in, and locks each copy to its part with a group.
+- `download_export`: waits for an export and saves it to a file.
+- A Rust version of the server in `rust/`, with the same tools and results. It serves stdio and
+  streamable HTTP itself, never logs response bodies, reads geometry while it downloads, and
+  shares one mesh between copies of a part.
+
+### Changed
+
+- The Python version is frozen. It stays as a fallback and as the reference for the Rust tests.
+
+### Fixed
+
+- `get_assembly_positions` and `check_assembly_interference` silently left out parts inside
+  subassemblies and parts from other documents, such as standard hardware. Both now cover them,
+  and name any part that couldn't be read.
+- `export_part_studio` sent `partId`, which isn't in Onshape's API, so it could export every
+  part. It now sends `partIds`.
+- STL exports ask for millimeters, which 3D printing software assumes.
 
 ## [0.4.0] - 2026-09-10
 

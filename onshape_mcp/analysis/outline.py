@@ -7,6 +7,8 @@ needed to choose good names and groups: names, IDs, key dimensions and what refe
 import re
 from typing import Any, Dict, Iterator, List
 
+from .attention import assembly_attention, feature_attention
+
 
 def _walk(value: Any) -> Iterator[Dict[str, Any]]:
     """Yield every dict nested anywhere inside value."""
@@ -33,7 +35,7 @@ def _state(feature_list: Dict[str, Any], feature: Dict[str, Any]) -> str:
     return f" [{', '.join(flags)}]" if flags else ""
 
 
-def _referenced_features(feature: Dict[str, Any], names: Dict[str, str]) -> List[str]:
+def referenced_features(feature: Dict[str, Any], names: Dict[str, str]) -> List[str]:
     """Names of the other features this one points at, such as an extrude's sketch."""
     found: Dict[str, None] = {}
     for node in _walk(feature.get("parameters", [])):
@@ -88,8 +90,13 @@ def _settings(feature: Dict[str, Any]) -> List[str]:
     return settings
 
 
-def format_feature_outline(feature_list: Dict[str, Any]) -> str:
-    """Format a Part Studio's features, one per line, in tree order."""
+def format_feature_outline(feature_list: Dict[str, Any], made: Dict[str, str] | None = None) -> str:
+    """Format a Part Studio's features, one per line, in tree order.
+
+    Args:
+        feature_list: The Part Studio's get_features response
+        made: What each feature made in the finished model, by feature ID
+    """
     features = feature_list.get("features", [])
     names = {f["featureId"]: f.get("name", "") for f in features if f.get("featureId")}
     lines = [f"Features ({len(features)}), in tree order:"]
@@ -101,11 +108,13 @@ def format_feature_outline(feature_list: Dict[str, Any]) -> str:
         settings = _settings(feature)
         if settings:
             line += f"\n   {', '.join(settings)}"
-        uses = _referenced_features(feature, names)
+        uses = referenced_features(feature, names)
         if uses:
             line += f"\n   uses: {', '.join(uses)}"
+        if made and made.get(feature.get("featureId", "")):
+            line += f"\n   made: {made[feature['featureId']]}"
         lines.append(line)
-    return "\n".join(lines)
+    return "\n".join([*lines, *feature_attention(feature_list)])
 
 
 def _instances_of(
@@ -183,4 +192,4 @@ def format_assembly_outline(definition: Dict[str, Any], feature_list: Dict[str, 
         if touched:
             line += f"\n   between: {', '.join(touched)}"
         lines.append(line)
-    return "\n".join(lines)
+    return "\n".join([*lines, *assembly_attention(feature_list, instances, membership)])
