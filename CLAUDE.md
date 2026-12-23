@@ -1,10 +1,50 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 # Onshape MCP Server
+
+Python MCP server that exposes Onshape's REST API as CAD modeling tools.
+
+## Commands
+
+The virtualenv is `venv/` (not `.venv`); activate it with `source venv/bin/activate`.
+
+```bash
+pip install -e ".[dev]"                                 # install with dev dependencies
+pytest                                                  # all tests, with coverage
+pytest tests/api/test_client.py --no-cov                # one file
+pytest tests/test_server.py::TestExtractOffsets --no-cov  # one class (append ::test_name for one test)
+ruff check onshape_mcp tests                            # lint, same scope as CI
+python -m onshape_mcp.server                            # run over stdio
+python -m onshape_mcp.server --sse --port 3000 --reload # run over SSE with auto-reload
+```
+
+Credentials come from `ONSHAPE_ACCESS_KEY` / `ONSHAPE_SECRET_KEY`, or a `.env` in the repo root. Tests mock HTTP and need no credentials.
 
 ## Project Conventions
 
 - **PRs target `develop`**, never `main`. `main` is only for releases.
-- Tests: `pytest` (all tests must pass). Coverage: `pytest --cov`.
+- All tests must pass, and CI fails below 80% coverage.
 - Style: `ruff check` and `ruff format --check`.
+- `origin` is a fork of `upstream` (`hedless/onshape-mcp`). Fork-specific tools live outside `server.py` so upstream merges stay easy.
+
+## Architecture
+
+A tool call flows through these layers:
+
+1. **`server.py`** holds the `Tool` schemas (`list_tools`) and one long `if/elif` dispatcher (`call_tool`). The client and managers are module-level singletons, which server tests patch by name.
+2. **`builders/`** are pure, chainable classes whose `build()` returns Onshape feature JSON (`btType` dicts). They make no API calls.
+3. **`api/`** managers wrap REST endpoints around a shared `OnshapeClient` (`api/client.py`, Basic auth, raises on HTTP errors). Builder output goes to `PartStudioManager.add_feature` or its `AssemblyManager` equivalent.
+4. **`analysis/`** computes positions, interference, face coordinate systems and outlines from API responses.
+
+**Adding a tool**: follow `tools/organize.py`, which keeps its schemas (`ORGANIZE_TOOLS`) and handler (`call_organize_tool`) together; `server.py` only splices them into `list_tools` and `call_tool`. Older tools need both a schema and an `elif` branch in `server.py`. Handlers return errors as `TextContent` rather than raising.
+
+**Units**: tool inputs and outputs are inches and degrees, while Onshape's transforms and geometry are in meters. Transforms are 16-element row-major matrices.
+
+**Feature JSON pitfalls**:
+- Never emit `"libraryRelationType": "NONE"`; Onshape rejects it with a 400. Omit the field.
+- Onshape has no queryable origin axis, so revolves and circular patterns first add a construction-line sketch (`_create_axis_edge` in `server.py`, `builders/axis_helper.py`).
 
 ## Assembly Workflow (5-Step Methodology)
 
@@ -28,7 +68,8 @@ See `knowledge_base/assembly_workflow_guide.md` for the full guide and `examples
 
 ## Key File Paths
 
-- `onshape_mcp/server.py` — MCP server with all tool definitions
+- `onshape_mcp/server.py` — MCP server and most tool definitions
+- `onshape_mcp/tools/organize.py` — Outline, rename, edit and grouping tools
 - `onshape_mcp/builders/mate.py` — MateConnectorBuilder, MateBuilder
 - `onshape_mcp/api/assemblies.py` — Assembly API operations
 - `knowledge_base/assembly_workflow_guide.md` — Full assembly methodology
