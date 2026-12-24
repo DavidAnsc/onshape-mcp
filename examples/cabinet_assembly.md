@@ -104,11 +104,7 @@ Each drawer has 4 internal fastened mates (front→left, front→right, front→
 
 Since all 3 drawers use the same Part Studio, the face IDs are identical:
 
-```python
-# Same face IDs work for all 3 drawers
-DRAWER_FRONT_LEFT_FACE = "ABC"
-DRAWER_LEFT_BACK_FACE = "DEF"
-```
+For example, if the drawer geometry returns `ABC` for the front-left face and `DEF` for the left-back face, reuse those IDs for all three instances.
 
 **Workflow for each drawer:**
 1. Position the drawer front panel at the correct absolute location

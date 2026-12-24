@@ -4,55 +4,29 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 # Onshape MCP Server
 
-MCP server that exposes Onshape's REST API as CAD modeling tools. There are two versions with the same 68 tools:
-
-- `rust/` is the current one. New work goes here. It has two more tools, for folders.
-- `onshape_mcp/` is the Python original. It is **frozen**: a fallback, and the reference for the Rust tests. Upstream changes must be ported to Rust by hand.
+Rust MCP server that exposes Onshape's REST API as CAD modeling tools. The crate and tool manifest live in `rust/`.
 
 ## Commands
 
-The virtualenv is `venv/` (not `.venv`); activate it with `source venv/bin/activate`.
+Run these from the repository root:
 
 ```bash
-pip install -e ".[dev]"                                 # install with dev dependencies
-pytest                                                  # all tests, with coverage
-pytest tests/api/test_client.py --no-cov                # one file
-pytest tests/test_server.py::TestExtractOffsets --no-cov  # one class (append ::test_name for one test)
-ruff check onshape_mcp tests                            # lint, same scope as CI
-python -m onshape_mcp.server                            # run over stdio
-python -m onshape_mcp.server --sse --port 3000 --reload # run over SSE with auto-reload
+make test
+make check-all
+make test-cov
+cargo run --locked --manifest-path rust/Cargo.toml -- --http --port 3000
 ```
 
-Credentials come from `ONSHAPE_ACCESS_KEY` / `ONSHAPE_SECRET_KEY`, or a `.env` in the repo root. Tests mock HTTP and need no credentials.
-
-### Rust
-
-Run these in `rust/`:
-
-```bash
-cargo test                          # includes the comparison with Python, about 30 s
-CASE="mass / normal" cargo test --test replay  # only cases whose name contains this
-cargo fmt --check && cargo clippy --all-targets -- -D warnings
-cargo run -- --http --port 3000     # without --http it uses stdio
-```
-
-`parity/cases/` holds calls recorded from the Python version: arguments, the requests sent to Onshape, its answers, and the result. `tests/replay.rs` repeats them. After adding to `parity/scenarios.py`, record again with `venv/bin/python parity/record.py` from the repo root.
+Credentials come from `ONSHAPE_ACCESS_KEY` and `ONSHAPE_SECRET_KEY`, or a `.env` in the working directory. Tests use mock responses and need no Onshape credentials. See [the testing guide](docs/TESTING.md) for fixture recording and benchmarks.
 
 ## Project Conventions
 
-- **PRs target `develop`**, never `main`. `main` is only for releases.
-- All tests must pass, and CI fails below 80% coverage.
-- Style: `ruff check` and `ruff format --check`.
-- `origin` is a fork of `upstream` (`hedless/onshape-mcp`). Fork-specific tools live outside `server.py` so upstream merges stay easy.
+- **PRs target `develop`**. `main` is for releases.
+- CI runs Rust formatting, lint, build, and test checks on macOS and Linux, with a line coverage gate on Linux.
 
 ## Architecture
 
-`rust/src/` has the same folders and file names as `onshape_mcp/`, except that every tool has a handler in `tools/`, and the schemas are in `rust/tools.json`. The Python layers:
-
-1. **`server.py`** holds the `Tool` schemas (`list_tools`) and one long `if/elif` dispatcher (`call_tool`). The client and managers are module-level singletons, which server tests patch by name.
-2. **`builders/`** are pure, chainable classes whose `build()` returns Onshape feature JSON (`btType` dicts). They make no API calls.
-3. **`api/`** managers wrap REST endpoints around a shared `OnshapeClient` (`api/client.py`, Basic auth, raises on HTTP errors). Builder output goes to `PartStudioManager.add_feature` or its `AssemblyManager` equivalent.
-4. **`analysis/`** computes positions, interference, face coordinate systems and outlines from API responses.
+The schemas are in `rust/tools.json`, and `rust/src/server.rs` serves them over MCP. Handlers in `rust/src/tools/` use the REST wrappers in `api/`, feature builders in `builders/`, and geometry routines in `analysis/`.
 
 **Adding a tool**: add its schema to `rust/tools.json`, a handler in `rust/src/tools/`, and a branch in `call` in `rust/src/tools/mod.rs`. `tests/replay.rs` fails for a tool without cases, so write some by hand in `parity/cases/<tool>.json`, in the same format as the recorded ones. Handlers return errors as text rather than failing.
 
@@ -62,7 +36,7 @@ cargo run -- --http --port 3000     # without --http it uses stdio
 
 **Feature JSON pitfalls**:
 - Never emit `"libraryRelationType": "NONE"`; Onshape rejects it with a 400. Omit the field.
-- Onshape has no queryable origin axis, so revolves and circular patterns first add a construction-line sketch (`_create_axis_edge` in `server.py`, `builders/axis_helper.py`).
+- Onshape has no queryable origin axis, so revolves and circular patterns first add a construction-line sketch before creating the feature.
 
 ## Assembly Workflow (5-Step Methodology)
 
@@ -88,11 +62,7 @@ See `knowledge_base/assembly_workflow_guide.md` for the full guide and `examples
 
 - `rust/src/tools/mod.rs` — Rust dispatcher for all tools
 - `rust/src/browser/mod.rs` — Headless browser: start, memory limit, closing when idle
-- `rust/src/pyfmt.rs` — Python-style number and JSON text, so results match
-- `onshape_mcp/server.py` — MCP server and most tool definitions
-- `onshape_mcp/tools/organize.py` — Outline, rename, edit and grouping tools
-- `onshape_mcp/builders/mate.py` — MateConnectorBuilder, MateBuilder
-- `onshape_mcp/api/assemblies.py` — Assembly API operations
+- `rust/src/pyfmt.rs` — Number and JSON formatting for compatible tool output
 - `knowledge_base/assembly_workflow_guide.md` — Full assembly methodology
 - `knowledge_base/cad/cad_best_practices.md` — CAD design principles
 - `examples/cabinet_assembly.md` — Complete cabinet assembly walkthrough

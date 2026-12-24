@@ -20,22 +20,14 @@ jobs:
         ref: main
         fetch-depth: 0
 
-    - name: Set up Python
-      uses: actions/setup-python@v6
-      with:
-        python-version: '3.11'
+    - name: Install Rust
+      run: rustup toolchain install stable --profile minimal
 
     - name: Read version
       id: version
       run: |
-        VERSION=$(python -c "
-        import re
-        with open('pyproject.toml') as f:
-            match = re.search(r'version = \"(.+?)\"', f.read())
-            print(match.group(1))
-        ")
+        VERSION=$(scripts/release-version.sh)
         echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-        echo "Version: $VERSION"
 
     - name: Create git tag
       run: |

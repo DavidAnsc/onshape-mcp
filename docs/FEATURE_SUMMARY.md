@@ -8,7 +8,7 @@ Successfully implemented comprehensive document discovery and project navigation
 
 ### 1. New Module: Document Manager
 
-**File:** [onshape_mcp/api/documents.py](onshape_mcp/api/documents.py)
+**Rust API module:** [documents.rs](../rust/src/api/documents.rs)
 
 **Features:**
 - List documents with filtering and sorting
@@ -25,7 +25,7 @@ Successfully implemented comprehensive document discovery and project navigation
 
 ### 2. MCP Tools (5 new tools)
 
-Added to [onshape_mcp/server.py](onshape_mcp/server.py):
+See the [tool manifest](../rust/tools.json).
 
 1. **`list_documents`** - List all documents with filters
 2. **`search_documents`** - Search by query string
@@ -33,21 +33,9 @@ Added to [onshape_mcp/server.py](onshape_mcp/server.py):
 4. **`get_document_summary`** - Comprehensive document overview
 5. **`find_part_studios`** - Find Part Studios in workspace
 
-Total MCP tools: **10** (was 5, now 10)
+### 3. Regression coverage
 
-### 3. Comprehensive Test Suite
-
-**File:** [tests/api/test_documents.py](tests/api/test_documents.py)
-
-**Test Coverage:**
-- 20 new unit tests
-- Data model validation
-- API integration testing
-- Error handling
-- Edge cases
-
-Total test suite: **93 tests** (was 73, now 93)
-All tests passing ✅
+The [replay fixtures](../parity/cases/) cover document discovery responses and API errors. See the [testing guide](TESTING.md).
 
 ### 4. Documentation
 
@@ -81,63 +69,19 @@ The document manager integrates with these Onshape API endpoints:
 - `GET /api/v6/documents/d/{did}/workspaces` - List workspaces
 - `GET /api/v6/documents/d/{did}/w/{wid}/elements` - List elements
 
-### Code Statistics
-
-**New Files:**
-- 1 production module (280+ lines)
-- 1 test module (400+ lines)
-- 2 documentation files
-
-**Modified Files:**
-- server.py - Added 5 tools and handlers (130+ lines added)
-- README.md - Updated with new features
-
-**Test Coverage:**
-- 20 new tests (100% passing)
-- Models: 6 tests
-- Manager: 14 tests
-
 ## Key Features
 
 ### 1. Intelligent Search
 
-```python
-# Find projects by name
-documents = await document_manager.search_documents(
-    query="robot arm",
-    limit=10
-)
-```
+Call `search_documents` with `{"query":"robot arm","limit":10}`.
 
 ### 2. Flexible Filtering
 
-```python
-# List only your owned documents, sorted by modification date
-documents = await document_manager.list_documents(
-    filter_type="1",  # owned
-    sort_by="modifiedAt",
-    sort_order="desc",
-    limit=20
-)
-```
+Call `list_documents` with `{"filterType":"1","sortBy":"modifiedAt","sortOrder":"desc","limit":20}` to see owned documents by most recent modification.
 
 ### 3. Complete Navigation
 
-```python
-# Get full document structure
-summary = await document_manager.get_document_summary(doc_id)
-
-# Access workspaces
-for ws in summary['workspaces']:
-    print(f"Workspace: {ws.name}")
-
-# Find specific Part Studios
-part_studios = await document_manager.find_part_studios(
-    doc_id,
-    workspace_id,
-    name_pattern="base"
-)
-```
+Call `get_document_summary` with the document ID, then take a workspace ID from the response. Use both IDs and `namePattern: "base"` in `find_part_studios`.
 
 ### 4. Error Resilience
 
@@ -161,27 +105,11 @@ AI: *starts working*
 
 ### 2. Project Navigation
 
-```python
-# AI can navigate without IDs
-docs = await search_documents("cabinet")
-summary = await get_document_summary(docs[0].id)
-workspace = summary['workspaces'][0]
-part_studios = await find_part_studios(
-    docs[0].id,
-    workspace.id,
-    namePattern="side panel"
-)
-```
+Search for “cabinet”, get the document summary, then call `find_part_studios` using the matching workspace and `namePattern: "side panel"`.
 
 ### 3. Batch Processing
 
-```python
-# Process all projects
-docs = await list_documents(limit=100)
-for doc in docs:
-    summary = await get_document_summary(doc.id)
-    # Process each document
-```
+Call `list_documents` with a limit of 100 and request `get_document_summary` for each returned document ID.
 
 ## Testing Results
 
@@ -218,28 +146,7 @@ The document discovery feature integrates seamlessly:
 
 ### Example Workflow
 
-```python
-# 1. Find project
-docs = await search_documents("robot")
-
-# 2. Get structure
-summary = await get_document_summary(docs[0].id)
-
-# 3. Find Part Studio
-ps = await find_part_studios(
-    docs[0].id,
-    summary['workspaces'][0].id,
-    namePattern="base"
-)
-
-# 4. Work with Part Studio (existing features)
-await create_sketch_rectangle(
-    docs[0].id,
-    summary['workspaces'][0].id,
-    ps[0].id,
-    ...
-)
-```
+Search for “robot”, get the document summary, and use `find_part_studios` with `namePattern: "base"`. Pass the selected document, workspace, and Part Studio IDs to `create_sketch_rectangle`.
 
 ## Benefits for AI Agents
 

@@ -8,8 +8,7 @@
 #
 # Configuration (all optional):
 #   ONSHAPE_CREDS_GPG  path to the encrypted file (default: ~/.credentials/onshape.env.asc)
-#   ONSHAPE_MCP_PYTHON interpreter to use (default: $VIRTUAL_ENV/bin/python if a venv is
-#                      active, else the .venv next to this script, else python3 on PATH)
+#   ONSHAPE_MCP_BIN  server binary (defaults to the release build, then onshape-mcp on PATH)
 set -euo pipefail
 
 CREDS_FILE="${ONSHAPE_CREDS_GPG:-$HOME/.credentials/onshape.env.asc}"
@@ -19,14 +18,9 @@ if [[ ! -f "$CREDS_FILE" ]]; then
 fi
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-if [[ -n "${ONSHAPE_MCP_PYTHON:-}" ]]; then
-  PYTHON="$ONSHAPE_MCP_PYTHON"
-elif [[ -n "${VIRTUAL_ENV:-}" ]]; then
-  PYTHON="$VIRTUAL_ENV/bin/python"
-elif [[ -x "$REPO_DIR/.venv/bin/python" ]]; then
-  PYTHON="$REPO_DIR/.venv/bin/python"
-else
-  PYTHON="python3"
+BIN="${ONSHAPE_MCP_BIN:-$REPO_DIR/rust/target/release/onshape-mcp}"
+if [[ -z "${ONSHAPE_MCP_BIN:-}" && ! -x "$BIN" ]]; then
+  BIN="onshape-mcp"
 fi
 
 set -a
@@ -35,4 +29,4 @@ eval "$(gpg --quiet --batch --decrypt "$CREDS_FILE")"
 set +a
 
 cd "$REPO_DIR"
-exec "$PYTHON" -m onshape_mcp.server "$@"
+exec "$BIN" "$@"

@@ -1,15 +1,14 @@
-//! Repeats every call recorded from the Python version, and compares the requests sent to
-//! Onshape and the result. See `parity/record.py`.
+//! Replays recorded Onshape exchanges or stages candidate fixtures for review.
 
 use std::collections::{BTreeMap, HashMap};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::extract::State;
-use axum::http::{Method, StatusCode, Uri};
+use axum::http::{HeaderMap, Method, StatusCode, Uri};
 use axum::response::Response;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -23,7 +22,7 @@ use tokio::sync::Semaphore;
 
 /// For the cases where Onshape doesn't answer. The others get as long as the real server does.
 const TIMEOUT: Duration = Duration::from_secs(2);
-/// Python and Rust round differently in the last digits.
+/// Ignore rounding differences in the last digits.
 const TOLERANCE: f64 = 1e-12;
 /// How many pixels may differ, for edges that fall between two of them.
 const PIXELS: f64 = 0.005;
@@ -31,16 +30,18 @@ const PIXELS: f64 = 0.005;
 struct Exchange {
   recorded: Value,
   used: bool,
+  observed: Option<Value>,
 }
 
 struct Call {
   exchanges: Vec<Exchange>,
   problems: Vec<String>,
+  stage: bool,
 }
 
 type Calls = Arc<Mutex<HashMap<String, Call>>>;
 
-/// Put the long values back that `record.py` stores only once.
+/// Expand references to shared fixture values.
 fn restore(value: &mut Value, values: &[Value]) {
   if let Some(number) = value.get("$").and_then(Value::as_u64) {
     *value = values[number as usize].clone();
@@ -103,7 +104,13 @@ fn respond(recorded: &Value) -> Response {
 }
 
 /// Answer with the first unused recorded exchange that has the same request.
-async fn answer(State(calls): State<Calls>, method: Method, uri: Uri, body: Bytes) -> Response {
+async fn answer(
+  State(calls): State<Calls>,
+  method: Method,
+  uri: Uri,
+  headers: HeaderMap,
+  body: Bytes,
+) -> Response {
   let (id, path) = uri.path()[1..].split_once('/').unwrap();
   let path = format!("/{path}");
   let url = reqwest::Url::parse(&format!("http://x{uri}")).unwrap();
@@ -117,11 +124,28 @@ async fn answer(State(calls): State<Calls>, method: Method, uri: Uri, body: Byte
   let found = {
     let mut calls = calls.lock().unwrap();
     let call = calls.get_mut(id).unwrap();
+    if headers
+      .get("Authorization")
+      .and_then(|value| value.to_str().ok())
+      != Some("Basic a2V5OnNlY3JldA==")
+    {
+      call
+        .problems
+        .push("incorrect Onshape authorization header".into());
+    }
     let mut exchanges = call.exchanges.iter_mut();
     let found = exchanges.find(|e| !e.used && matches(&e.recorded, &method, &path, &query, &body));
     match found {
       Some(found) => {
         found.used = true;
+        if call.stage {
+          let mut observed = found.recorded.clone();
+          observed["query"] = query;
+          if !body.is_null() {
+            observed["body"] = body;
+          }
+          found.observed = Some(observed);
+        }
         found.recorded.clone()
       }
       None => {
@@ -236,7 +260,8 @@ async fn replay(
   id: String,
   tool: String,
   mut case: Value,
-) -> Vec<String> {
+  stage: bool,
+) -> Result<Option<Value>, Vec<String>> {
   let timeout = if times_out(&case) {
     TIMEOUT
   } else {
@@ -249,9 +274,11 @@ async fn replay(
       .map(|recorded| Exchange {
         recorded,
         used: false,
+        observed: None,
       })
       .collect(),
     problems: Vec::new(),
+    stage,
   };
   calls.lock().unwrap().insert(id.clone(), call);
 
@@ -284,7 +311,7 @@ async fn replay(
     };
   }
 
-  let mut problems = compare_result(&case["result"], &result);
+  let mut problems = Vec::new();
   let mut call = calls.lock().unwrap().remove(&id).unwrap();
   problems.append(&mut call.problems);
   for unused in call.exchanges.iter().filter(|exchange| !exchange.used) {
@@ -296,9 +323,30 @@ async fn replay(
     request.truncate(request.floor_char_boundary(1500));
     problems.push(format!("missing request: {request}"));
   }
+  let files = read_files(&root);
+  if stage {
+    if problems.is_empty() {
+      case["exchanges"] = json!(
+        call
+          .exchanges
+          .into_iter()
+          .map(|e| e.observed.unwrap())
+          .collect::<Vec<_>>()
+      );
+      case["result"] = result;
+      if files.is_empty() {
+        case.as_object_mut().unwrap().remove("files");
+      } else {
+        case["files"] = json!(files);
+      }
+      return Ok(Some(case));
+    }
+    return Err(problems);
+  }
+
+  problems.extend(compare_result(&case["result"], &result));
   let expected: BTreeMap<String, String> =
     serde_json::from_value(case["files"].take()).unwrap_or_default();
-  let files = read_files(&root);
   if files.keys().ne(expected.keys()) {
     problems.push(format!("files are {:?}", files.keys()));
   }
@@ -309,11 +357,31 @@ async fn replay(
         .and_then(|got| compare_data(name, data, got)),
     );
   }
-  problems
+  if problems.is_empty() {
+    Ok(None)
+  } else {
+    Err(problems)
+  }
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn behaves_like_the_python_version() {
+async fn replays_recorded_tools() {
+  run_cases(None).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "writes candidate fixtures for review"]
+async fn record_candidates() {
+  let stage =
+    PathBuf::from(std::env::var_os("RECORD_TO").expect("set RECORD_TO to a new directory"));
+  assert!(
+    !std::env::var("CASE").unwrap_or_default().is_empty(),
+    "set CASE to select fixtures"
+  );
+  run_cases(Some(stage)).await;
+}
+
+async fn run_cases(stage: Option<PathBuf>) {
   let calls = Calls::default();
   let app = Router::new().fallback(answer).with_state(calls.clone());
   // Several ports, because each can only have 128 connections waiting on macOS.
@@ -328,11 +396,21 @@ async fn behaves_like_the_python_version() {
   // Only the cases whose name contains this, such as "rename_item / tab"
   let only = std::env::var("CASE").unwrap_or_default();
   let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../parity/cases");
+  let source = stage
+    .as_ref()
+    .and_then(|_| std::env::var_os("RECORD_FROM"))
+    .map(PathBuf::from);
   let mut jobs = Vec::new();
   let mut waiting = Vec::new();
   for tool in load_tools() {
-    let path = folder.join(format!("{}.json", tool.name));
-    let text = std::fs::read_to_string(&path)
+    let name = format!("{}.json", tool.name);
+    let fallback = folder.join(&name);
+    let override_path = source.as_ref().map(|source| source.join(name));
+    let path = override_path
+      .as_ref()
+      .filter(|path| path.is_file())
+      .unwrap_or(&fallback);
+    let text = std::fs::read_to_string(path)
       .unwrap_or_else(|_| panic!("{} has no recorded cases", tool.name));
     let mut recorded: Value = serde_json::from_str(&text).unwrap();
     let values = recorded["values"].take();
@@ -355,11 +433,20 @@ async fn behaves_like_the_python_version() {
       } else {
         &mut jobs
       };
-      let case = replay(calls, host, id, tool.name.to_string(), case.take());
-      list.push(async move { (name, tokio::spawn(case).await) });
+      let case = replay(
+        calls,
+        host,
+        id,
+        tool.name.to_string(),
+        case.take(),
+        stage.is_some(),
+      );
+      let tool = tool.name.to_string();
+      list.push(async move { (tool, number, name, tokio::spawn(case).await) });
     }
   }
   let count = jobs.len() + waiting.len();
+  assert!(count > 0, "no fixtures match {only:?}");
   let mut results: Vec<_> = stream::iter(jobs).buffered(64).collect().await;
   results.extend(
     stream::iter(waiting)
@@ -368,12 +455,29 @@ async fn behaves_like_the_python_version() {
       .await,
   );
   let mut failed = 0;
-  for (name, result) in results {
-    let problems = result.unwrap_or_else(|error| vec![error.to_string()]);
-    if !problems.is_empty() {
-      failed += 1;
-      println!("\n===== {name}\n{}", problems.join("\n"));
+  let mut candidates = BTreeMap::<String, BTreeMap<usize, Value>>::new();
+  for (tool, number, name, result) in results {
+    match result.unwrap_or_else(|error| Err(vec![error.to_string()])) {
+      Ok(Some(candidate)) => {
+        candidates
+          .entry(tool)
+          .or_default()
+          .insert(number, candidate);
+      }
+      Ok(None) => {}
+      Err(problems) => {
+        failed += 1;
+        println!("\n===== {name}\n{}", problems.join("\n"));
+      }
     }
   }
   assert_eq!(failed, 0, "of {count} cases are different");
+  if let Some(stage) = stage {
+    std::fs::create_dir(&stage).expect("RECORD_TO must name a new directory");
+    for (tool, cases) in candidates {
+      let fixture = json!({"values": [], "cases": cases.into_values().collect::<Vec<_>>()});
+      let text = serde_json::to_string_pretty(&fixture).unwrap();
+      std::fs::write(stage.join(format!("{tool}.json")), format!("{text}\n")).unwrap();
+    }
+  }
 }

@@ -31,19 +31,7 @@ This document outlines the concrete steps needed to implement the ability to cre
 4. `/api/v9/partstudios/d/{did}/w/{wid}/e/{eid}/namedviews`
 
 **Test Approach**:
-```python
-# Try querying for a specific face
-response = await client.post(
-    f"/api/v9/partstudios/d/{doc_id}/w/{ws_id}/e/{elem_id}/evaluatequery",
-    data={
-        "query": {
-            "featureId": "FWXtkjgpR9vOAbK_0",  # back panel sketch
-            "entityType": "EDGE",
-            "entityId": "right"
-        }
-    }
-)
-```
+Check whether the Part Studio API can evaluate an explicit face query. Send a known face identifier and compare the response with the geometry seen in Onshape.
 
 **Expected Result**: API returns query string and/or deterministic ID
 
@@ -58,20 +46,7 @@ response = await client.post(
 **Goal**: Figure out how our entity IDs (`rect.1.right`) map to Onshape's internal IDs (`AjpZLHQCiR3Iright`).
 
 **Test Approach**:
-```python
-# Create a simple sketch
-sketch = create_sketch_rectangle(...)
-
-# Immediately query it back
-features = await get_features(...)
-
-# Find our sketch and examine entity IDs
-for feature in features:
-    if feature['featureId'] == sketch.featureId:
-        for entity in feature['entities']:
-            print(f"Our ID: {entity['entityId']}")
-            print(f"Onshape ID: {entity.get('nodeId')}")
-```
+Create a rectangular sketch, retrieve its feature definition, and compare the returned feature and entity IDs with the IDs used by downstream references.
 
 **Questions to Answer**:
 1. Is there a consistent transformation pattern?
@@ -91,24 +66,7 @@ for feature in features:
 **Goal**: Determine if we can use FeatureScript queries via the `/featurescript` endpoint.
 
 **Test Approach**:
-```python
-# Try using FeatureScript to query for an edge
-script = """
-function(context is Context, queries is map) {
-    var backPanelId = makeId("FWXtkjgpR9vOAbK_0");
-    var rightEdge = qCreatedBy(backPanelId, EntityType.EDGE);
-    return evaluateQuery(context, rightEdge);
-}
-"""
-
-response = await client.post(
-    f"/api/v9/partstudios/d/{doc_id}/w/{ws_id}/e/{elem_id}/featurescript",
-    data={
-        "script": script,
-        "queries": {}
-    }
-)
-```
+Use FeatureScript to query entities created by a known feature ID, such as sketch `FWXtkjgpR9vOAbK_0`. Inspect the first returned edge and compare it with the saved feature query.
 
 **Expected Result**: Returns information about the edge entities
 
@@ -130,13 +88,7 @@ response = await client.post(
 4. Sketch on face from boolean operation
 
 **For Each Example**:
-```python
-# 1. Create feature manually in Onshape
-# 2. Create sketch on geometry manually
-# 3. Query back the sketch definition
-# 4. Extract and analyze the query string
-# 5. Compare with other examples
-```
+Create a feature and a sketch on its geometry in Onshape. Retrieve the sketch, extract its plane query string, and compare it with the other examples.
 
 **Action Items**:
 - [ ] Create test document with various geometry types
@@ -152,36 +104,7 @@ response = await client.post(
 **Goal**: If we can't use Onshape's API to generate queries, build our own.
 
 **Approach**:
-```python
-class GeometryQueryBuilder:
-    """Builds Onshape query strings for referencing geometry."""
-
-    def __init__(self):
-        self.query_parts = []
-
-    def reference_sketch_edge(
-        self,
-        feature_id: str,
-        entity_id: str
-    ) -> 'GeometryQueryBuilder':
-        """Add reference to a sketch edge."""
-        # Build the SKETCH_ENTITY part of query
-        pass
-
-    def after_operation(
-        self,
-        operation_type: str,  # "extrude", "thicken", etc.
-        operation_id: str
-    ) -> 'GeometryQueryBuilder':
-        """Add reference to operation result."""
-        # Build the operation part of query
-        pass
-
-    def build(self) -> str:
-        """Generate the final qCompressed query string."""
-        # Assemble all parts into proper format
-        pass
-```
+If query strings need to be built locally, add a Rust builder for source feature, operation, entity type, and entity label. Verify its output against saved sketches before exposing it to callers.
 
 **Action Items**:
 - [ ] Only if API approach fails
@@ -195,20 +118,7 @@ class GeometryQueryBuilder:
 **Goal**: Create `create_sketch_on_geometry()` method in PartStudioManager.
 
 **Proposed Signature**:
-```python
-async def create_sketch_on_geometry(
-    self,
-    document_id: str,
-    workspace_id: str,
-    element_id: str,
-    name: str,
-    source_feature_id: str,
-    source_entity: str,  # "left", "right", "top", "bottom"
-    sketch_definition: Dict[str, Any],  # From SketchBuilder
-    after_operation: Optional[str] = None  # "extrude", "thicken", etc.
-) -> Dict[str, Any]:
-    """Create a sketch on a face/edge from an existing feature."""
-```
+Given a Part Studio and a source feature, resolve the target face, build a sketch with the resulting plane query, and submit it through the existing Rust Part Studio client.
 
 **Implementation Steps**:
 1. Query Onshape to find the target face
@@ -231,23 +141,7 @@ async def create_sketch_on_geometry(
 **Goal**: Modify SketchBuilder to support geometry-referenced planes.
 
 **Changes Needed**:
-```python
-class SketchBuilder:
-    def __init__(
-        self,
-        name: str = "Sketch",
-        plane: Optional[SketchPlane] = None,  # Now optional
-        plane_id: Optional[str] = None,
-        geometry_reference: Optional[Dict[str, Any]] = None  # NEW
-    ):
-        """Initialize sketch builder.
-
-        Args:
-            plane: Standard plane (for simple cases)
-            plane_id: Deterministic ID for standard plane
-            geometry_reference: Complex reference with query string
-        """
-```
+Extend the Rust sketch builder to take a standard plane or a resolved geometry query. Serialize the correct plane parameter for each form.
 
 **Action Items**:
 - [ ] Add geometry_reference support
@@ -292,7 +186,7 @@ class SketchBuilder:
 
 **Action Items**:
 - [ ] Define MCP tool schema
-- [ ] Implement handler in server.py
+- [ ] Implement a handler in the Rust sketch tool module
 - [ ] Add error handling and validation
 - [ ] Write integration tests
 - [ ] Update QUICK_START.md with examples
@@ -309,38 +203,15 @@ class SketchBuilder:
 4. PartStudioManager.create_sketch_on_geometry()
 5. MCP tool handler
 
-**Test Files**:
-- `tests/api/test_partstudio.py` - Add geometry reference tests
-- `tests/builders/test_sketch.py` - Add geometry reference tests
-- `tests/integration/test_cabinet_assembly.py` - NEW (end-to-end test)
+Add focused Rust unit checks to the Part Studio and sketch builder modules and record new tool replay cases.
 
 ### Integration Tests
 
 **Scenario 1: Simple Side Panel**
-```python
-async def test_side_panel_on_back_edge():
-    # Create back panel
-    back = await create_sketch_rectangle(plane="Front", ...)
-    back_extrude = await create_extrude(back.id, ...)
-
-    # Create side panel on back's edge
-    side = await create_sketch_on_geometry(
-        source_feature_id=back.id,
-        source_entity="right",
-        ...
-    )
-
-    # Verify sketch was created
-    # Verify it references the correct face
-```
+Create and extrude the back panel, then sketch on the right-side face. Verify the new sketch references the expected plane and that a later source-dimension change preserves the relationship.
 
 **Scenario 2: Full Cabinet**
-```python
-async def test_complete_cabinet_assembly():
-    # Build entire cabinet using geometry references
-    # Verify all panels are properly positioned
-    # Verify parametric relationships work
-```
+Build the cabinet using geometry references and check that the panels remain positioned and parametrically related after a dimension change.
 
 ### Manual Testing
 
@@ -397,7 +268,7 @@ async def test_complete_cabinet_assembly():
 
 ### Tools
 - Test Onshape document with various geometry
-- API testing tools (curl, Postman, or Python scripts)
+- API testing tools such as curl or Postman
 - Debugger for analyzing query strings
 
 ### Knowledge

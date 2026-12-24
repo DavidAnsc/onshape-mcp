@@ -7,11 +7,9 @@ The fastest way to use this server is with **Claude Code** - an AI assistant tha
 ### 1. Install
 
 ```bash
-git clone https://github.com/hedless/onshape-mcp.git
+git clone https://github.com/DavidAnsc/onshape-mcp.git
 cd onshape-mcp
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-pip install -e ".[dev]"
+cargo install --locked --path rust
 ```
 
 ### 2. Get Onshape API Keys
@@ -23,37 +21,17 @@ pip install -e ".[dev]"
 
 ### 3. Configure Claude Code
 
-Add this to your `~/.claude/mcp.json` file:
+In the project where you use Claude Code, set the keys in Claude Code's environment or put them in that project's `.env` file. Add the server using the installed binary's absolute path.
 
-```json
-{
-  "mcpServers": {
-    "onshape": {
-      "command": "/absolute/path/to/onshape-mcp/venv/bin/python",
-      "args": ["-m", "onshape_mcp.server"],
-      "env": {
-        "ONSHAPE_ACCESS_KEY": "your_access_key_here",
-        "ONSHAPE_SECRET_KEY": "your_secret_key_here"
-      }
-    }
-  }
-}
-```
-
-**Important:** Replace `/absolute/path/to/onshape-mcp` with the actual full path. To find it:
 ```bash
-cd onshape-mcp
-pwd  # Copy this path
+claude mcp add --transport stdio onshape -- "$(command -v onshape-mcp)"
 ```
 
-On Windows, the command path would be:
-```
-"C:/path/to/onshape-mcp/venv/Scripts/python.exe"
-```
+See the [Claude Code MCP guide](https://code.claude.com/docs/en/mcp) for configuration scopes.
 
-### 4. Restart Claude Code
+### 4. Check the connection
 
-After saving `mcp.json`, restart Claude Code for the changes to take effect.
+Run `claude mcp get onshape` or check the server from Claude Code with `/mcp`.
 
 ### 5. Verify It Works
 
@@ -63,13 +41,6 @@ In Claude Code, try asking:
 ```
 
 If successful, Claude Code will show your Onshape projects!
-
-## ✅ Testing (Optional for Developers)
-
-```bash
-pytest
-# Should show: 93 passed in ~2s ✅
-```
 
 ## 💬 Using with Claude Code
 
@@ -223,21 +194,9 @@ Claude: Updated arm_length to 15 in. The model will regenerate
 4. Updates the width variable
 5. Confirms the change
 
-## 🧪 Testing
+## Testing
 
-```bash
-# Run all tests (93 tests)
-pytest
-
-# Run with coverage
-pytest --cov
-
-# Run specific module
-pytest tests/api/test_documents.py -v
-
-# Quick test (no coverage)
-pytest --no-cov
-```
+Run `make test` from the repository root. See the [testing guide](TESTING.md) for coverage and tooling.
 
 ## 📚 Documentation
 
@@ -246,24 +205,9 @@ pytest --no-cov
 - **[README.md](README.md)** - Full project documentation
 - **[FEATURE_SUMMARY.md](FEATURE_SUMMARY.md)** - Implementation details
 
-## 🔧 Development
+## Development
 
-```bash
-# Install dev dependencies
-pip install -e ".[dev]"
-
-# Format code
-make format
-
-# Run linter
-make lint
-
-# Run all checks
-make check-all
-
-# Clean build artifacts
-make clean
-```
+Run `make check-all` to check formatting, lint, and tests.
 
 ## ⚡ Quick Tips
 
@@ -308,13 +252,12 @@ make clean
 ## 🆘 Troubleshooting
 
 ### Claude Code can't see the MCP server?
-1. Check `~/.claude/mcp.json` exists and is valid JSON
-2. Verify the Python path is absolute (use `pwd` in the project directory)
-3. Restart Claude Code after editing `mcp.json`
-4. Check credentials are in `mcp.json`, not `.env`
+1. Run `claude mcp get onshape` from the project where you added the server.
+2. Check that its command points to the binary returned by `command -v onshape-mcp`.
+3. Check that Claude Code can read the keys from its environment or the project's `.env` file.
 
 ### Can't find documents?
-- Verify API credentials in `~/.claude/mcp.json`
+- Verify the credentials the server reads from its environment or `.env` file.
 - Check your Onshape account has documents
 - Ask Claude: "List all my documents" to see everything
 
@@ -329,20 +272,7 @@ make clean
 - If stuck, ask: "Show me the document summary"
 
 ### Server won't start?
-- Make sure you activated the virtual environment
-- Run `pip install -e ".[dev]"` again
-- Check Python version: `python --version` (needs 3.10+)
-
-## 📊 Statistics
-
-- **10 MCP Tools** - Full CAD and discovery capabilities
-- **93 Unit Tests** - Comprehensive test coverage
-- **~2 second** test execution - Fast feedback
-- **5 API modules** - Well-organized codebase
-
----
-
-**Ready to go!** Open Claude Code and ask: "Can you list my Onshape documents?" 🚀
+- Run `cargo install --locked --path rust` and check that `command -v onshape-mcp` returns the binary.
 
 ## 🔧 Standalone Usage (Advanced)
 
