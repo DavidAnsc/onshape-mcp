@@ -3047,5 +3047,147 @@
     "featureIds"
    ]
   }
+ },
+ {
+  "name": "get_folders",
+  "description": "List the folders in a Part Studio's feature list, or in an assembly's instances and mate features, with IDs and members. Changes nothing. Takes about 10 to 30 seconds, because Onshape's API doesn't show folders and the server has to open the tab in a browser. Only needed for existing folders: apply_folders checks everything by itself.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio or assembly element ID"
+    },
+    "elementType": {
+     "type": "string",
+     "enum": [
+      "PARTSTUDIO",
+      "ASSEMBLY"
+     ],
+     "description": "What kind of tab it is"
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "elementType"
+   ]
+  }
+ },
+ {
+  "name": "apply_folders",
+  "description": "Create, rename, fill and unpack folders in one Part Studio or assembly, all in one call (up to 20 folders). Uses a browser, so it takes about 10 seconds plus a few for each folder. Refuses the whole call if any part of it can't work. Afterwards it checks that nothing moved, changed shape or broke, and puts the tab back if a step fails. Use checkOnly first to see the steps without changing anything. In a Part Studio, a folder's features must follow each other in the list. In an assembly, a folder has either top-level instances or mate features, and gathering them moves them together in the list. Folders inside folders aren't supported. Never deletes what is in a folder.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "documentId": {
+     "type": "string",
+     "description": "Document ID"
+    },
+    "workspaceId": {
+     "type": "string",
+     "description": "Workspace ID"
+    },
+    "elementId": {
+     "type": "string",
+     "description": "Part Studio or assembly element ID"
+    },
+    "elementType": {
+     "type": "string",
+     "enum": [
+      "PARTSTUDIO",
+      "ASSEMBLY"
+     ],
+     "description": "What kind of tab it is"
+    },
+    "create": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "minLength": 1
+       },
+       "itemIds": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        },
+        "minItems": 1,
+        "description": "Feature IDs, top-level instance IDs, or mate feature IDs"
+       }
+      },
+      "required": [
+       "name",
+       "itemIds"
+      ]
+     },
+     "description": "New folders"
+    },
+    "update": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "folderId": {
+        "type": "string",
+        "description": "Folder ID from get_folders"
+       },
+       "name": {
+        "type": "string",
+        "minLength": 1,
+        "description": "New name"
+       },
+       "add": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        },
+        "description": "IDs of items to put into it"
+       },
+       "remove": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        },
+        "description": "IDs of items to take out of it"
+       }
+      },
+      "required": [
+       "folderId"
+      ]
+     },
+     "description": "Folders to rename or whose members to change. Changing members gives the folder a new ID, which the result shows"
+    },
+    "unpack": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "IDs of folders to remove. What is inside stays"
+    },
+    "checkOnly": {
+     "type": "boolean",
+     "description": "Only check the request and show the steps",
+     "default": false
+    }
+   },
+   "required": [
+    "documentId",
+    "workspaceId",
+    "elementId",
+    "elementType"
+   ]
+  }
  }
 ]

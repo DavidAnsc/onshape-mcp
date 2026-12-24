@@ -15,6 +15,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use futures_util::{StreamExt, stream};
 use onshape_mcp::api::client::OnshapeClient;
+use onshape_mcp::browser::Browser;
 use onshape_mcp::server::{Server, load_tools};
 use onshape_mcp::tools::Context;
 use serde_json::{Map, Value, json};
@@ -268,6 +269,7 @@ async fn replay(
     client: OnshapeClient::new("key", "secret", &base, timeout).unwrap(),
     heavy: Semaphore::new(1),
     export_waits: vec![Duration::ZERO; 6],
+    browser: Arc::new(Browser::new(None)),
   });
   let result = server.run(&tool, Some(&arguments)).await;
   let mut result = serde_json::to_value(result).unwrap();

@@ -10,6 +10,7 @@ pub mod errors;
 mod explain;
 mod export;
 mod feature;
+mod folders;
 mod hardware;
 mod highlight;
 mod hole_fit;
@@ -25,6 +26,7 @@ mod section;
 mod sketch;
 mod variable;
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use rmcp::model::ContentBlock;
@@ -34,6 +36,7 @@ use tokio::sync::Semaphore;
 use self::errors::{describe_error, describe_plainly, shorten};
 use crate::api::Ids;
 use crate::api::client::OnshapeClient;
+use crate::browser::Browser;
 use crate::error::{Error, Result};
 use crate::json::Json;
 
@@ -55,6 +58,8 @@ pub struct Context {
   /// Lets one job at a time draw or intersect geometry, which needs a lot of memory.
   pub heavy: Semaphore,
   pub export_waits: Vec<Duration>,
+  /// Does what Onshape's API can't.
+  pub browser: Arc<Browser>,
 }
 
 impl Context {
@@ -326,6 +331,8 @@ pub async fn call(context: &Context, name: &str, args: &Args) -> Result<Content>
     "apply_assembly_changes" => report_unchanged(name, batch::apply(c, args).await),
     "apply_renames" => report_unchanged(name, rename::rename(c, args).await),
     "delete_features" => report_unchanged(name, delete::delete(c, args).await),
+    "get_folders" => report_named(name, folders::list(c, args).await),
+    "apply_folders" => report_unchanged(name, folders::apply(c, args).await),
     "insert_hardware" => report_unchanged(name, hardware::insert(c, args).await),
     _ => return Err(Error::value(format!("Unknown tool: {name}"))),
   })
