@@ -10,6 +10,7 @@ axum = { version = "0.8", default-features = false, features = ["http1", "tokio"
 base64 = "0.22"
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 indexmap = "2"
+libc = "0.2"
 manifold-rust = "0.19"
 png = "0.18"
 regex-lite = "0.1"
@@ -17,7 +18,8 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls", "s
 rmcp = { version = "3.17", default-features = false, features = ["server", "transport-io", "transport-streamable-http-server"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
-tokio = { version = "1", features = ["rt", "macros", "net", "time", "sync", "signal", "fs", "io-util"] }
+thirtyfour = { version = "0.38", default-features = false, features = ["reqwest", "rustls", "cdp"] }
+tokio = { version = "1", features = ["rt", "macros", "net", "process", "time", "sync", "signal", "fs", "io-util"] }
 
 [dev-dependencies]
 tempfile = "3"

@@ -1,0 +1,60 @@
+// Lists the features, instances and mates of the open tab, with its folders unfolded.
+// Long lists only draw the rows in view, so this scrolls through them.
+const pause = (time) => new Promise((resolve) => setTimeout(resolve, time));
+const drawn = () => [...box.querySelectorAll(".os-list-item")].filter((row) =>
+  row.classList.contains("ns-user-feature") && !row.classList.contains("ns-rollbackbar-holder"));
+const id = (row) => row.getAttribute("feature-id") || row.getAttribute("data-id");
+const icons = (row) => [...row.querySelectorAll("use")].map((use) => use.getAttribute("xlink:href"));
+const isFolder = (row) => row.classList.contains("is-folder") || icons(row).includes("#svg-icon-folder");
+
+const walk = async (visit) => {
+  box.scrollTop = 0;
+  while (true) {
+    await pause(120);
+    await visit();
+    if (box.scrollTop + box.clientHeight >= box.scrollHeight - 2) return;
+    box.scrollTop += box.clientHeight * 0.8;
+  }
+};
+
+const unfolded = new Set();
+const unfold = async () => {
+  while (true) {
+    const folder = drawn().find((row) =>
+      isFolder(row) && !unfolded.has(id(row)) && !row.querySelector(".node-expander .expanded"));
+    if (!folder) return;
+    unfolded.add(id(folder));
+    const press = new MouseEvent("mousedown", { bubbles: true, button: 0 });
+    folder.querySelector(".node-expander")?.dispatchEvent(press);
+    await pause(150);
+  }
+};
+
+const kind = (row) => {
+  if (row.classList.contains("is-mate-item")) return "mate";
+  if (row.getAttribute("data-id") === "rootMateItem") return "mates";
+  if (row.classList.contains("is-instance")) return "instance";
+  return document.querySelector(".os-list-item.is-instance") ? "other" : "feature";
+};
+
+return (async () => {
+  await walk(unfold);
+  const rows = new Map();
+  await walk(async () => {
+    for (const row of drawn()) {
+      const indent = row.querySelector(".node-indent")?.style.width;
+      if (!indent || !id(row)) continue; // the assembly itself has no indent
+      rows.set(id(row), {
+        id: id(row),
+        name: row.querySelector(".os-list-item-name")?.innerText.trim() ?? row.innerText.trim(),
+        kind: kind(row),
+        folder: isFolder(row),
+        depth: parseFloat(indent),
+        top: row.getBoundingClientRect().top + box.scrollTop,
+        suppressed: row.classList.contains("suppressed"),
+        broken: icons(row).some((icon) => icon.includes("error")),
+      });
+    }
+  });
+  return [...rows.values()].sort((a, b) => a.top - b.top);
+})();

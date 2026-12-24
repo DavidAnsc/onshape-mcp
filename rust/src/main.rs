@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use onshape_mcp::api::client::OnshapeClient;
+use onshape_mcp::browser::{self, Browser};
 use onshape_mcp::log;
 use onshape_mcp::server::Server;
 use onshape_mcp::tools::{Context, EXPORT_WAITS};
@@ -30,7 +31,11 @@ impl Settings {
       .map(str::trim)
       .filter(|line| !line.starts_with('#'));
     let pairs = lines.filter_map(|line| line.trim_start_matches("export ").split_once('='));
-    let clean = |text: &str| text.trim().trim_matches(['"', '\'']).to_string();
+    let clean = |text: &str| {
+      let text = text.trim();
+      let inside = |quote| text.strip_prefix(quote)?.strip_suffix(quote);
+      inside('"').or(inside('\'')).unwrap_or(text).to_string()
+    };
     Self(
       pairs
         .map(|(name, value)| (name.trim().to_string(), clean(value)))
@@ -76,18 +81,22 @@ async fn main() -> Result<(), Box<dyn Error>> {
     base_url.as_deref().unwrap_or("https://cad.onshape.com"),
     REQUEST_TIMEOUT,
   )?;
+  let browser = Arc::new(Browser::new(browser_settings(&settings)));
   let server = Server::new(Context {
     client,
     heavy: Semaphore::new(1),
     export_waits: EXPORT_WAITS.to_vec(),
+    browser: browser.clone(),
   });
   if !http {
-    server
-      .serve(rmcp::transport::stdio())
-      .await?
-      .waiting()
-      .await?;
-    return Ok(());
+    let running = server.serve(rmcp::transport::stdio()).await?;
+    tokio::select! {
+      result = running.waiting() => drop(result?),
+      _ = stop_signal() => {}
+    }
+    browser.stop().await;
+    // Reading from stdin can't be interrupted, so returning would wait for the client.
+    std::process::exit(0);
   }
 
   // The path can be a secret, so it is a setting: arguments are visible to every user.
@@ -118,7 +127,27 @@ async fn main() -> Result<(), Box<dyn Error>> {
     result = axum::serve(listener, app) => result?,
     _ = stop_signal() => {}
   }
+  browser.stop().await;
   Ok(())
+}
+
+/// None without an email and password, which only the folder tools need.
+fn browser_settings(settings: &Settings) -> Option<browser::Settings> {
+  let home = std::env::var("HOME").unwrap_or_default();
+  let profile = settings.get("ONSHAPE_BROWSER_PROFILE");
+  let max_mb = settings.get("ONSHAPE_BROWSER_MAX_MB");
+  Some(browser::Settings {
+    email: settings.get("ONSHAPE_EMAIL")?,
+    password: settings.get("ONSHAPE_PASSWORD")?,
+    driver: settings
+      .get("CHROMEDRIVER")
+      .unwrap_or_else(|| "chromedriver".into()),
+    chrome: settings.get("CHROME_BINARY"),
+    profile: profile
+      .unwrap_or_else(|| format!("{home}/.onshape-mcp-browser"))
+      .into(),
+    max_mb: browser::memory_limit(max_mb.as_deref()),
+  })
 }
 
 async fn stop_signal() {

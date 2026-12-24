@@ -2,6 +2,7 @@
 
 pub mod analysis;
 pub mod api;
+pub mod browser;
 pub mod builders;
 pub mod error;
 pub mod json;

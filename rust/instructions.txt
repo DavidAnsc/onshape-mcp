@@ -15,6 +15,6 @@ Names, unless the user prefers another convention:
 
 Limits:
 - A group in an assembly locks its members together. Never group parts that move against each other.
-- Feature folders and instance folders can't be created. Use name prefixes instead.
+- Folders only sort the list, and don't hold parts together. apply_folders makes them for features, instances and mate features. It opens a browser, so put all changes to one tab in one call, and show the user the folders first, unless they already told you to go ahead. If the server has no Onshape sign-in for it, use name prefixes instead.
 - Most mates and all variables can't be renamed.
 - Onshape limits the number of requests. Prefer one batch call to many small ones, and don't repeat outlines you already have. If the limit is reached, stop and tell the user.

@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 MCP server that exposes Onshape's REST API as CAD modeling tools. There are two versions with the same 68 tools:
 
-- `rust/` is the current one. New work goes here.
+- `rust/` is the current one. New work goes here. It has two more tools, for folders.
 - `onshape_mcp/` is the Python original. It is **frozen**: a fallback, and the reference for the Rust tests. Upstream changes must be ported to Rust by hand.
 
 ## Commands
@@ -56,6 +56,8 @@ cargo run -- --http --port 3000     # without --http it uses stdio
 
 **Adding a tool**: add its schema to `rust/tools.json`, a handler in `rust/src/tools/`, and a branch in `call` in `rust/src/tools/mod.rs`. `tests/replay.rs` fails for a tool without cases, so write some by hand in `parity/cases/<tool>.json`, in the same format as the recorded ones. Handlers return errors as text rather than failing.
 
+**Folders** (`rust/src/browser/`, Rust only): Onshape's API can't make them, so these tools drive its web page through ChromeDriver. Everything that depends on the page is in `browser/folders.rs`, `browser/sign_in.rs` and the scripts next to them. In a Part Studio, Onshape also takes every feature between the first and last selected one.
+
 **Units**: tool inputs and outputs are inches and degrees, while Onshape's transforms and geometry are in meters. Transforms are 16-element row-major matrices.
 
 **Feature JSON pitfalls**:
@@ -85,6 +87,7 @@ See `knowledge_base/assembly_workflow_guide.md` for the full guide and `examples
 ## Key File Paths
 
 - `rust/src/tools/mod.rs` — Rust dispatcher for all tools
+- `rust/src/browser/mod.rs` — Headless browser: start, memory limit, closing when idle
 - `rust/src/pyfmt.rs` — Python-style number and JSON text, so results match
 - `onshape_mcp/server.py` — MCP server and most tool definitions
 - `onshape_mcp/tools/organize.py` — Outline, rename, edit and grouping tools

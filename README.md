@@ -62,7 +62,7 @@ ONSHAPE_SECRET_KEY=your_secret_key
 ### Rust version
 
 `rust/` holds the same server as one small program: the same 68 tools with the same results, in
-far less memory. New work goes there. The Python version is frozen, and kept as a fallback and
+far less memory, and two more for folders. New work goes there. The Python version is frozen, and kept as a fallback and
 as the reference that the Rust tests compare with.
 
 ```bash
@@ -79,9 +79,28 @@ It reads these settings from the environment, or from a `.env` file in the folde
 | `ONSHAPE_ACCESS_KEY`, `ONSHAPE_SECRET_KEY` | Onshape API keys |
 | `ONSHAPE_MCP_PATH` | Path for HTTP, `/mcp` by default. Anyone who knows it can use the server |
 | `ONSHAPE_MCP_ALLOWED_HOSTS` | Host names to accept besides localhost, separated by commas |
+| `ONSHAPE_EMAIL`, `ONSHAPE_PASSWORD` | Onshape sign-in, only for the folder tools. Put them in single quotes |
+| `CHROMEDRIVER`, `CHROME_BINARY` | Paths of ChromeDriver and Chrome, if they aren't found by themselves |
+| `ONSHAPE_BROWSER_PROFILE` | Folder that keeps the browser signed in, `~/.onshape-mcp-browser` by default |
+| `ONSHAPE_BROWSER_MAX_MB` | Most memory for the browser, RAM and swap together: 3500 by default, 3900 at most |
 
 HTTP has no sign-in of its own, and sessions close after 15 idle minutes. The older `--sse` mode
 exists only in Python.
+
+#### Folders
+
+Onshape's API can't make folders, so `get_folders` and `apply_folders` use Onshape's web page in a
+headless Chrome. They need Chrome or Chromium, a ChromeDriver of the same version, and the sign-in
+settings above.
+
+- The browser signs in by itself, and again whenever Onshape ends the session. If a sign-in fails,
+  it isn't tried again until the server restarts, so that the account can't get locked. It can't
+  get past a CAPTCHA, two-factor sign-in or an emailed code.
+- The password gives full access to the account, unlike API keys. Make sure that only you can read
+  the `.env` file (`chmod 600 .env`).
+- The browser closes 30 seconds after the last call. If it reaches its memory limit, it is stopped,
+  and the tab is put back as it was.
+- It won't start if less memory is free than `ONSHAPE_BROWSER_MAX_MB`.
 
 ## Getting Onshape API Keys
 
@@ -184,6 +203,8 @@ For complete setup instructions, see [docs/QUICK_START.md](docs/QUICK_START.md).
 | `apply_assembly_changes` | Create groups, delete mates, and delete or suppress parts in one call, undone automatically if anything moves or breaks |
 | `explain_feature` | Explain what a Part Studio feature does: parts changed, amount, place, holes and faces |
 | `apply_renames` | Rename features, parts and the tab of a Part Studio in one call, undone automatically if anything breaks |
+| `get_folders` | List the folders of a Part Studio or assembly with their members (Rust only) |
+| `apply_folders` | Create, rename, fill and unpack folders in one call, undone automatically if anything breaks (Rust only) |
 | `get_part_outline` | List parts with size, holes, the features that shaped them and where they are used |
 | `capture_highlighted_screenshot` | Show several parts or features in different colors, with a legend |
 

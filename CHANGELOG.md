@@ -58,6 +58,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A Rust version of the server in `rust/`, with the same tools and results. It serves stdio and
   streamable HTTP itself, never logs response bodies, reads geometry while it downloads, and
   shares one mesh between copies of a part.
+- `get_folders` and `apply_folders`, only in the Rust version: folders for Part Studio features,
+  assembly instances and mate features. Onshape's API can't make them, so the server uses a
+  headless Chrome through ChromeDriver, which signs in by itself and stays below 4 GB of memory.
 
 ### Changed
 

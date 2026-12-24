@@ -1,0 +1,5 @@
+{"values": [], "cases": [
+{"name": "missing arguments", "arguments": {}, "exchanges": [], "result": {"isError": true, "content": [{"text": "Input validation error: 'documentId' is a required property"}]}},
+{"name": "no sign-in settings", "arguments": {"documentId": "d", "workspaceId": "w", "elementId": "e", "elementType": "PARTSTUDIO"}, "exchanges": [], "result": {"isError": false, "content": [{"text": "Error in get_folders: folders need the browser, which has to sign in to Onshape. Set ONSHAPE_EMAIL and ONSHAPE_PASSWORD in the server's .env file, and restart the server"}]}},
+{"name": "wrong type", "arguments": {"documentId": "d", "workspaceId": "w", "elementId": "e", "elementType": "DRAWING"}, "exchanges": [], "result": {"isError": true, "content": [{"text": "Input validation error: 'DRAWING' is not one of ['PARTSTUDIO', 'ASSEMBLY']"}]}}
+]}
