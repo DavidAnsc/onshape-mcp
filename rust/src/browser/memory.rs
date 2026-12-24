@@ -229,6 +229,7 @@ mod tests {
     let start = |max_mb| {
       let shell = std::process::Command::new("sh")
         .args(["-c", script])
+        .stdout(std::process::Stdio::null())
         .spawn();
       let shell = shell.unwrap();
       let watch = Watch::start(shell.id() as i32, max_mb);
@@ -249,6 +250,9 @@ mod tests {
 
   #[test]
   fn knows_how_much_is_free() {
-    assert!(free_mb().unwrap() > 0);
+    let free = free_mb();
+    #[cfg(target_os = "linux")]
+    assert!(free.is_some());
+    assert!(free.is_none_or(|mb| mb > 0));
   }
 }

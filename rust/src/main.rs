@@ -121,7 +121,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
   );
   let app = axum::Router::new().route_service(&path, service);
   let listener = tokio::net::TcpListener::bind((host.as_str(), port)).await?;
-  log::info(&format!("Listening on {host}:{port}"));
+  log::info(&format!("Listening on {}", listener.local_addr()?));
   // Clients keep a connection open all the time, so waiting for them to finish would never end.
   tokio::select! {
     result = axum::serve(listener, app) => result?,

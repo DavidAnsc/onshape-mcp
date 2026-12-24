@@ -6,7 +6,7 @@ Enhanced Model Context Protocol (MCP) server for programmatic CAD modeling with 
 
 This MCP server provides comprehensive programmatic access to Onshape's REST API, enabling:
 
-### Core Capabilities (68 tools)
+### Core Capabilities
 
 - **Document Discovery** - Search and list projects, find Part Studios, navigate workspaces
 - **Parametric Sketches** - Rectangles, circles, lines, and arcs on standard planes
@@ -24,53 +24,21 @@ This MCP server provides comprehensive programmatic access to Onshape's REST API
 
 ### Prerequisites
 
-- Python 3.10 or higher
-- Onshape account with API access
-- Onshape API keys (access key and secret key)
+- macOS or Linux
+- Rust 1.88 or newer, Cargo, CMake, and a C++ build toolchain
+- Onshape API keys
 
-### Setup
+### Install from source
 
-1. Clone the repository:
 ```bash
-git clone https://github.com/hedless/onshape-mcp.git
+git clone https://github.com/DavidAnsc/onshape-mcp.git
 cd onshape-mcp
+cargo install --locked --path rust
 ```
 
-2. Create a virtual environment:
-```bash
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-```
+Cargo installs `onshape-mcp` in `~/.cargo/bin` by default. To upgrade, check out the desired release tag, then rerun the install command. To build without installing, run `cargo build --locked --release --manifest-path rust/Cargo.toml` and use `rust/target/release/onshape-mcp`.
 
-3. Install dependencies:
-```bash
-pip install -e .
-```
-
-4. Set up environment variables:
-```bash
-export ONSHAPE_ACCESS_KEY="your_access_key"
-export ONSHAPE_SECRET_KEY="your_secret_key"
-```
-
-Or create a `.env` file:
-```
-ONSHAPE_ACCESS_KEY=your_access_key
-ONSHAPE_SECRET_KEY=your_secret_key
-```
-
-### Rust version
-
-`rust/` holds the same server as one small program: the same 68 tools with the same results, in
-far less memory, and two more for folders. New work goes there. The Python version is frozen, and kept as a fallback and
-as the reference that the Rust tests compare with.
-
-```bash
-cd rust
-cargo build --release              # needs Rust 1.88 or higher
-target/release/onshape-mcp         # over stdio
-target/release/onshape-mcp --http --port 3000  # over streamable HTTP, at /mcp
-```
+Set `ONSHAPE_ACCESS_KEY` and `ONSHAPE_SECRET_KEY` in the server's environment or in a `.env` file in its working directory.
 
 It reads these settings from the environment, or from a `.env` file in the folder it starts in:
 
@@ -84,8 +52,7 @@ It reads these settings from the environment, or from a `.env` file in the folde
 | `ONSHAPE_BROWSER_PROFILE` | Folder that keeps the browser signed in, `~/.onshape-mcp-browser` by default |
 | `ONSHAPE_BROWSER_MAX_MB` | Most memory for the browser, RAM and swap together: 3500 by default, 3900 at most |
 
-HTTP has no sign-in of its own, and sessions close after 15 idle minutes. The older `--sse` mode
-exists only in Python.
+HTTP has no sign-in of its own, and sessions close after 15 idle minutes.
 
 #### Folders
 
@@ -114,44 +81,22 @@ settings above.
 ### Running the Server
 
 ```bash
-onshape-mcp
+onshape-mcp                         # stdio
+onshape-mcp --http --port 3000      # Streamable HTTP at http://127.0.0.1:3000/mcp
 ```
 
-Or directly with Python:
-```bash
-python -m onshape_mcp.server
-```
+If your old HTTP setup used `--sse` or `MCP_TRANSPORT=sse`, start the Rust server with `--http`. Set the port with `--port` in place of `MCP_PORT`. Change the client transport to Streamable HTTP and point it to `http://127.0.0.1:3000/mcp`, using your configured port and `ONSHAPE_MCP_PATH` if applicable. Existing stdio clients should point their command to the installed binary and remove the old launcher arguments.
 
 ### Configuring with Claude Code
 
-Add to your `~/.claude/mcp.json`:
+In the project where you use Claude Code, provide the Onshape keys in Claude Code's environment or the project's `.env` file. Register the installed binary and check the connection.
 
-```json
-{
-  "mcpServers": {
-    "onshape": {
-      "command": "/absolute/path/to/onshape-mcp/venv/bin/python",
-      "args": ["-m", "onshape_mcp.server"],
-      "env": {
-        "ONSHAPE_ACCESS_KEY": "your_access_key_here",
-        "ONSHAPE_SECRET_KEY": "your_secret_key_here"
-      }
-    }
-  }
-}
+```bash
+claude mcp add --transport stdio onshape -- "$(command -v onshape-mcp)"
+claude mcp get onshape
 ```
 
-**Important Notes:**
-- Use the **absolute path** to your virtual environment's Python executable
-- Find your path: `cd onshape-mcp && pwd` to get the directory path
-- On Windows: Use `C:/path/to/onshape-mcp/venv/Scripts/python.exe`
-- Replace the API keys with your actual keys from [Onshape Developer Portal](https://dev-portal.onshape.com/)
-- **Restart Claude Code** after editing `mcp.json`
-
-**Verify it works:**
-Ask Claude Code: "Can you list my Onshape documents?"
-
-For complete setup instructions, see [docs/QUICK_START.md](docs/QUICK_START.md).
+For an HTTP server already listening on port 3000, register the `/mcp` URL with `claude mcp add --transport http onshape http://127.0.0.1:3000/mcp`. See the [Claude Code MCP guide](https://code.claude.com/docs/en/mcp) for configuration scopes.
 
 ## Available Tools
 
@@ -203,8 +148,8 @@ For complete setup instructions, see [docs/QUICK_START.md](docs/QUICK_START.md).
 | `apply_assembly_changes` | Create groups, delete mates, and delete or suppress parts in one call, undone automatically if anything moves or breaks |
 | `explain_feature` | Explain what a Part Studio feature does: parts changed, amount, place, holes and faces |
 | `apply_renames` | Rename features, parts and the tab of a Part Studio in one call, undone automatically if anything breaks |
-| `get_folders` | List the folders of a Part Studio or assembly with their members (Rust only) |
-| `apply_folders` | Create, rename, fill and unpack folders in one call, undone automatically if anything breaks (Rust only) |
+| `get_folders` | List the folders of a Part Studio or assembly with their members |
+| `apply_folders` | Create, rename, fill and unpack folders in one call, undone automatically if anything breaks |
 | `get_part_outline` | List parts with size, holes, the features that shaped them and where they are used |
 | `capture_highlighted_screenshot` | Show several parts or features in different colors, with a legend |
 
@@ -258,127 +203,41 @@ All sketch tools support `plane` (Front/Top/Right) and `name` parameters. Dimens
 
 ## Architecture
 
-```
-onshape_mcp/
-├── api/
-│   ├── client.py         # HTTP client with HMAC authentication
-│   ├── documents.py      # Document discovery & navigation
-│   ├── partstudio.py     # Part Studio management
-│   ├── variables.py      # Variable table management
-│   ├── assemblies.py     # Assembly lifecycle, mates & features
-│   ├── export.py         # Part Studio & Assembly export
-│   └── featurescript.py  # FeatureScript evaluation
-├── builders/
-│   ├── sketch.py         # Sketch builder (rectangle, circle, line, arc, polygon)
-│   ├── extrude.py        # Extrude feature builder
-│   ├── revolve.py        # Revolve feature builder
-│   ├── fillet.py         # Fillet feature builder
-│   ├── chamfer.py        # Chamfer feature builder
-│   ├── boolean.py        # Boolean operations (union, subtract, intersect)
-│   ├── pattern.py        # Linear & circular pattern builders
-│   ├── mate.py           # Mate connector & mate builders (face-based)
-│   └── thicken.py        # Thicken feature builder
-├── analysis/
-│   ├── interference.py   # Bounding-box interference detection
-│   ├── positioning.py    # Instance position queries & alignment
-│   └── face_cs.py        # Face coordinate system queries
-├── tools/
-│   └── __init__.py       # MCP tool definitions
-└── server.py             # Main MCP server (68 tools)
-```
+- `rust/src/main.rs` starts the server over stdio or Streamable HTTP.
+- `rust/src/server.rs` loads the tool schemas from `rust/tools.json` and handles MCP requests.
+- `rust/src/tools/` implements the tool handlers.
+- `rust/src/api/` wraps Onshape REST calls. `rust/src/builders/` builds feature JSON, and `rust/src/analysis/` computes model geometry and relationships.
+- `rust/src/browser/` drives Chrome for folder operations.
+- `parity/cases/` holds tool calls and mock Onshape responses for regression testing.
 
 ## Examples
 
-### Example 1: Finding and Working on a Project
+### Finding and Working on a Project
 
-```python
-# Search for your project
-documents = await search_documents(query="robot arm", limit=5)
+Call `search_documents` with `query: "robot arm"` and `limit: 5`. Use the matching document ID in `get_document_summary`. Then use `find_part_studios` to locate a Part Studio in the document's workspace.
 
-# Get the first matching document
-doc_id = documents[0].id
+### Creating a Parametric Cabinet
 
-# Get comprehensive summary
-summary = await get_document_summary(doc_id)
-
-# Find Part Studios in main workspace
-workspace_id = summary['workspaces'][0].id
-part_studios = await find_part_studios(doc_id, workspace_id, namePattern="base")
-
-# Now work with the Part Studio
-elem_id = part_studios[0].id
-```
-
-### Example 2: Creating a Parametric Cabinet
-
-```python
-# Set variables
-await set_variable(doc_id, ws_id, elem_id, "width", "39.5 in")
-await set_variable(doc_id, ws_id, elem_id, "depth", "16 in")
-await set_variable(doc_id, ws_id, elem_id, "height", "67.125 in")
-await set_variable(doc_id, ws_id, elem_id, "wall_thickness", "0.75 in")
-
-# Create side panel sketch
-await create_sketch_rectangle(
-    doc_id, ws_id, elem_id,
-    name="Side Panel",
-    plane="Front",
-    corner1=[0, 0],
-    corner2=[16, 67.125],
-    variableWidth="depth",
-    variableHeight="height"
-)
-
-# Extrude to create side
-await create_extrude(
-    doc_id, ws_id, elem_id,
-    name="Side Extrude",
-    sketchFeatureId="<sketch_id>",
-    depth=0.75,
-    variableDepth="wall_thickness"
-)
-```
+Use `set_variable` to define the width, depth, height, and wall thickness in the Variable Studio. Create a side panel with `create_sketch_rectangle` using those dimensions, then pass the resulting sketch ID to `create_extrude`.
 
 ## Development
 
-### Running Tests
-
-The project has comprehensive test coverage with **471 unit tests**.
-
 ```bash
-# Run all tests
-pytest
-
-# Run with coverage
-pytest --cov
-
-# Run specific module tests
-pytest tests/api/test_documents.py -v
-
-# Use make commands
 make test
+make check-all
 make test-cov
-make coverage-html
 ```
 
-For detailed testing documentation, see [docs/TESTING.md](docs/TESTING.md).
-
-### Code Formatting
-
-```bash
-ruff format .
-ruff check .
-```
+See the [testing guide](docs/TESTING.md) for coverage, fixture recording, and memory benchmarks.
 
 ## Documentation
 
 ### Getting Started
 - **[docs/QUICK_START.md](docs/QUICK_START.md)** - Quick start guide for Claude Code users
-- **[docs/DEV_SETUP.md](docs/DEV_SETUP.md)** - Development environment setup with SSE mode and debugging
+- **[docs/DEV_SETUP.md](docs/DEV_SETUP.md)** - Development environment setup and credential launcher
 
 ### Development & Testing
 - **[docs/TESTING.md](docs/TESTING.md)** - Testing guide and best practices
-- **[docs/TEST_SUMMARY.md](docs/TEST_SUMMARY.md)** - Test suite overview
 - **[docs/FEATURE_SUMMARY.md](docs/FEATURE_SUMMARY.md)** - Implementation details and statistics
 
 ### API & Implementation
@@ -413,7 +272,7 @@ ruff check .
 - Variable table management
 - FeatureScript evaluation and bounding box queries
 - Export to STL, STEP, PARASOLID, GLTF, OBJ
-- 471 comprehensive unit tests
+- 2,694 replay cases, plus Rust unit and MCP protocol tests
 - Live-tested on multi-part assemblies (25-instance cabinet with 66 features)
 
 ### In Research

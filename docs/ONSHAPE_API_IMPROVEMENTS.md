@@ -6,7 +6,7 @@ Enhanced the Onshape MCP server to properly create sketches by matching Onshape'
 
 ## Changes Made
 
-### 1. Added Plane ID Resolution (`onshape_mcp/api/partstudio.py`)
+### 1. Added Plane ID Resolution (`rust/src/api/partstudio.rs`)
 
 **Problem**: Sketches require deterministic plane IDs (like "JCC" for Front), not plane names.
 
@@ -16,13 +16,9 @@ Enhanced the Onshape MCP server to properly create sketches by matching Onshape'
 - Extracts deterministic IDs from transient query responses
 - Validates plane names (Front, Top, Right)
 
-```python
-plane_id = await partstudio_manager.get_plane_id(
-    document_id, workspace_id, element_id, "Front"
-)
-```
+Provide the document, workspace, element, and a standard plane name such as `Front` when resolving a plane.
 
-### 2. Rewrote SketchBuilder (`onshape_mcp/builders/sketch.py`)
+### 2. Rewrote SketchBuilder (`rust/src/builders/sketch.rs`)
 
 **Problem**: Original implementation generated incorrect feature format causing 400 errors.
 
@@ -71,7 +67,7 @@ plane_id = await partstudio_manager.get_plane_id(
 - Links dimensions to Onshape variables
 - Converts inches to meters (Onshape API requirement)
 
-### 3. Updated Server Handler (`onshape_mcp/server.py`)
+### 3. Updated Server Handler (`rust/src/tools/sketch.rs`)
 
 **Changes:**
 - Calls `get_plane_id()` before creating sketches
@@ -120,19 +116,20 @@ plane_id = await partstudio_manager.get_plane_id(
 3. Variables should exist (`side_cabinet_width`, `side_cabinet_height`, etc.)
 
 ### Test Command:
-```python
-# Via MCP tool
-create_sketch_rectangle(
-    documentId="a4de1194e636c0347d101d52",
-    workspaceId="8a4588fd0dce9f90d85a5674",
-    elementId="0dd9e624de0d457dd6637d20",
-    name="side panel",
-    plane="Right",
-    corner1=[0, 0],
-    corner2=[16, 67.125],
-    variableWidth="side_cabinet_depth",
-    variableHeight="side_cabinet_height"
-)
+Call `create_sketch_rectangle` with these arguments:
+
+```json
+{
+  "documentId": "a4de1194e636c0347d101d52",
+  "workspaceId": "8a4588fd0dce9f90d85a5674",
+  "elementId": "0dd9e624de0d457dd6637d20",
+  "name": "side panel",
+  "plane": "Right",
+  "corner1": [0, 0],
+  "corner2": [16, 67.125],
+  "variableWidth": "side_cabinet_depth",
+  "variableHeight": "side_cabinet_height"
+}
 ```
 
 ### Expected Result:
@@ -186,9 +183,9 @@ Research conducted using:
 
 ## Files Modified
 
-- `onshape_mcp/api/partstudio.py` - Added plane ID resolution
-- `onshape_mcp/builders/sketch.py` - Complete rewrite
-- `onshape_mcp/server.py` - Updated create_sketch_rectangle handler
+- `rust/src/api/partstudio.rs` - Added plane ID resolution
+- `rust/src/builders/sketch.rs` - Complete rewrite
+- `rust/src/tools/sketch.rs` - Updated create_sketch_rectangle handler
 
 ## Success Criteria
 

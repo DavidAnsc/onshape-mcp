@@ -11,15 +11,7 @@
 - Comment complex feature sequences
 
 **Example:**
-```python
-# ✅ Good - Clear intent
-set_variable("mounting_hole_spacing", "50 mm", "Standard VESA mount pattern")
-set_variable("clearance_gap", "0.5 mm", "Manufacturing tolerance")
-
-# ❌ Bad - No clear intent
-set_variable("dim1", "50 mm")
-set_variable("dim2", "0.5 mm")
-```
+Name variables after their role. Use `mounting_hole_spacing = 50 mm` for a standard VESA pattern and `clearance_gap = 0.5 mm` for a manufacturing tolerance. Names like `dim1` and `dim2` hide that intent.
 
 ### 2. Fully Define Sketches
 
@@ -210,13 +202,7 @@ Finishing/
 ### 3. Draft Angles
 
 **Add Draft for Molding/Casting:**
-```python
-create_extrude(
-    ...,
-    draft_angle="2 deg",  # Typical for plastic molding
-    draft_variable="draft_angle"
-)
-```
+For a plastic molding, set the extrusion draft to an appropriate value such as 2° and name the controlling variable `draft_angle`.
 
 ## Variable Best Practices
 
@@ -254,10 +240,7 @@ inner_width = #outer_width - (2 * #wall_thickness)
 ### 3. Variable Descriptions
 
 **Always Add Descriptions:**
-```python
-set_variable("clearance", "0.5 mm", "Manufacturing tolerance for sliding fit")
-set_variable("fillet_radius", "3 mm", "Standard corner fillet per company spec")
-```
+Use `clearance = 0.5 mm` for a sliding fit and `fillet_radius = 3 mm` for the standard corner radius. Add variable descriptions that explain those constraints.
 
 ## Pattern Best Practices
 

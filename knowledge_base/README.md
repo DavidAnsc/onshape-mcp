@@ -30,43 +30,7 @@ The knowledge base files serve as:
 
 #### Option 1: MCP Resources (Recommended)
 
-Add to your `server.py`:
-
-```python
-@app.list_resources()
-async def list_resources() -> list[Resource]:
-    """Provide knowledge base as MCP resources."""
-    resources = []
-    kb_path = Path(__file__).parent.parent / "knowledge_base"
-
-    for md_file in kb_path.glob("**/*.md"):
-        if md_file.name == "README.md":
-            continue
-
-        relative_path = md_file.relative_to(kb_path)
-        resources.append(Resource(
-            uri=f"onshape://kb/{relative_path}",
-            name=md_file.stem.replace('_', ' ').title(),
-            description=f"Knowledge: {md_file.stem}",
-            mimeType="text/markdown"
-        ))
-
-    return resources
-
-@app.read_resource()
-async def read_resource(uri: str) -> str:
-    """Read knowledge base content."""
-    if not uri.startswith("onshape://kb/"):
-        raise ValueError("Invalid resource URI")
-
-    kb_path = Path(__file__).parent.parent / "knowledge_base"
-    file_path = kb_path / uri.replace("onshape://kb/", "")
-
-    if not file_path.exists():
-        raise FileNotFoundError(f"Resource not found: {uri}")
-
-    return file_path.read_text()
-```
+An MCP resource implementation can list Markdown documents with a title, a stable URI, and the `text/markdown` media type. Resolve resource reads from that list.
 
 Claude can then read these files during conversations!
 
@@ -228,71 +192,13 @@ Links to official docs
 
 To add official Onshape docs:
 
-```python
-import requests
-from bs4 import BeautifulSoup
-from markdownify import markdownify
-
-def scrape_onshape_page(url: str, output_file: str):
-    """Scrape and convert Onshape docs to markdown."""
-    response = requests.get(url)
-    soup = BeautifulSoup(response.content, 'html.parser')
-
-    # Extract main content
-    content = soup.find('main') or soup.find('article')
-
-    # Convert to markdown
-    markdown = markdownify(str(content))
-
-    # Save
-    Path(output_file).write_text(markdown)
-
-# Scrape key pages
-pages = {
-    "api-intro": "https://onshape-public.github.io/docs/api-intro/",
-    "partstudios": "https://onshape-public.github.io/docs/partstudios/",
-    # Add more...
-}
-
-for name, url in pages.items():
-    scrape_onshape_page(url, f"knowledge_base/api/{name}.md")
-```
+Collect a permitted API reference page, keep the source URL, and convert its relevant sections into readable Markdown before adding them here.
 
 ## Using with RAG (Advanced)
 
 For semantic search over large documentation:
 
-```python
-from sentence_transformers import SentenceTransformer
-import faiss
-
-class KnowledgeBaseRAG:
-    def __init__(self, kb_path: str):
-        self.model = SentenceTransformer('all-MiniLM-L6-v2')
-        self.index_knowledge_base(kb_path)
-
-    def index_knowledge_base(self, kb_path: str):
-        """Create embeddings for all docs."""
-        texts = []
-        for md_file in Path(kb_path).glob("**/*.md"):
-            content = md_file.read_text()
-            # Split into chunks
-            chunks = self.chunk_text(content, chunk_size=500)
-            texts.extend(chunks)
-
-        # Create FAISS index
-        embeddings = self.model.encode(texts)
-        self.index = faiss.IndexFlatL2(embeddings.shape[1])
-        self.index.add(embeddings)
-        self.docs = texts
-
-    def search(self, query: str, k: int = 3):
-        """Find relevant documentation."""
-        query_emb = self.model.encode([query])
-        distances, indices = self.index.search(query_emb, k)
-
-        return [self.docs[i] for i in indices[0]]
-```
+A future retrieval tool could index the Markdown sections and return matching passages with their source paths.
 
 ## Maintenance
 

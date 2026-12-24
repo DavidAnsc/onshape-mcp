@@ -17,7 +17,7 @@
 
 ## Testing
 
-- [ ] Tests pass locally (`pytest -v`)
+- [ ] Tests pass locally (`make test`)
 - [ ] New tests added for new functionality
 - [ ] Coverage threshold maintained (80%+)
 

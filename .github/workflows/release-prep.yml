@@ -26,66 +26,21 @@ jobs:
         ref: develop
         fetch-depth: 0
 
-    - name: Set up Python
-      uses: actions/setup-python@v6
-      with:
-        python-version: '3.11'
+    - name: Install Rust
+      run: rustup toolchain install stable --profile minimal
 
     - name: Calculate new version
       id: version
+      env:
+        BUMP_TYPE: ${{ inputs.bump_type }}
       run: |
-        CURRENT=$(python -c "
-        import re
-        with open('pyproject.toml') as f:
-            match = re.search(r'version = \"(.+?)\"', f.read())
-            print(match.group(1))
-        ")
-        echo "current=$CURRENT"
-
-        IFS='.' read -r major minor patch <<< "$CURRENT"
-        case "${{ inputs.bump_type }}" in
-          major) major=$((major + 1)); minor=0; patch=0 ;;
-          minor) minor=$((minor + 1)); patch=0 ;;
-          patch) patch=$((patch + 1)) ;;
-        esac
-        NEW="${major}.${minor}.${patch}"
-
+        CURRENT=$(scripts/release-version.sh)
+        NEW=$(scripts/release-version.sh "$BUMP_TYPE")
         echo "current=$CURRENT" >> "$GITHUB_OUTPUT"
         echo "new=$NEW" >> "$GITHUB_OUTPUT"
-        echo "Bumping $CURRENT -> $NEW (${{ inputs.bump_type }})"
 
     - name: Create release branch
-      run: |
-        git checkout -b release/v${{ steps.version.outputs.new }}
-
-    - name: Bump version in pyproject.toml
-      run: |
-        python -c "
-        import re
-        with open('pyproject.toml', 'r') as f:
-            content = f.read()
-        content = re.sub(
-            r'version = \"${{ steps.version.outputs.current }}\"',
-            'version = \"${{ steps.version.outputs.new }}\"',
-            content,
-            count=1
-        )
-        with open('pyproject.toml', 'w') as f:
-            f.write(content)
-        "
-
-    - name: Bump version in __init__.py
-      run: |
-        python -c "
-        with open('onshape_mcp/__init__.py', 'r') as f:
-            content = f.read()
-        content = content.replace(
-            '__version__ = \"${{ steps.version.outputs.current }}\"',
-            '__version__ = \"${{ steps.version.outputs.new }}\"'
-        )
-        with open('onshape_mcp/__init__.py', 'w') as f:
-            f.write(content)
-        "
+      run: git checkout -b release/v${{ steps.version.outputs.new }}
 
     - name: Generate changelog entry
       id: changelog
@@ -103,7 +58,7 @@ jobs:
       run: |
         git config user.name "github-actions[bot]"
         git config user.email "github-actions[bot]@users.noreply.github.com"
-        git add pyproject.toml onshape_mcp/__init__.py
+        git add rust/Cargo.toml rust/Cargo.lock
         git commit -m "chore: bump version to ${{ steps.version.outputs.new }}"
 
     - name: Push release branch

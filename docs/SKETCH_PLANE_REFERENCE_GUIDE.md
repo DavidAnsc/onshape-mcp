@@ -319,22 +319,7 @@ Referencing existing geometry as sketch planes is significantly more complex tha
 
 ## Example Usage (Proposed API)
 
-```python
-# Future API proposal
-await create_sketch_on_geometry(
-    document_id=doc_id,
-    workspace_id=ws_id,
-    element_id=elem_id,
-    name="side panel",
-    source_feature_id="FWXtkjgpR9vOAbK_0",  # back panel sketch
-    source_entity="right",  # which edge
-    after_operation="thicken",  # which operation created the face
-    corner1=[0, 0],
-    corner2=[16, 67.125],
-    variable_width="side_cabinet_depth",
-    variable_height="side_cabinet_height"
-)
-```
+In the proposed workflow, start from the right edge of back panel sketch `FWXtkjgpR9vOAbK_0` and find the face produced by thicken. Place the side panel rectangle from [0, 0] to [16, 67.125], driven by `side_cabinet_depth` and `side_cabinet_height`.
 
 This would internally:
 1. Query Onshape to find the face created from the right edge

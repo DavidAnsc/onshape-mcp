@@ -30,221 +30,71 @@ Create a fully parametric L-shaped mounting bracket with:
 
 ## Variable Table
 
-```python
-# Main dimensions
-base_length = 100 mm           # Base plate length
-base_width = 100 mm            # Base plate width
-vertical_height = 75 mm        # Vertical plate height
-plate_thickness = 5 mm         # Uniform thickness
-
-# Mounting holes
-hole_diameter = 6.5 mm         # M6 clearance hole
-hole_edge_distance = 10 mm     # Distance from edge to hole center
-hole_spacing = 80 mm           # Center-to-center spacing
-
-# Pockets (weight reduction)
-pocket_size = 30 mm            # Pocket width/length
-pocket_depth = 3 mm            # Pocket depth (leave 2mm wall)
-pocket_fillet = 5 mm           # Pocket corner radius
-
-# Finishing
-corner_fillet = 5 mm           # External corner fillets
-edge_chamfer = 0.5 mm          # Deburring chamfer
-```
+| Variable | Value | Purpose |
+| --- | --- | --- |
+| `base_length` | 100 mm | Base plate length |
+| `base_width` | 100 mm | Base plate width |
+| `vertical_height` | 75 mm | Vertical plate height |
+| `plate_thickness` | 5 mm | Uniform thickness |
+| `hole_diameter` | 6.5 mm | M6 clearance |
+| `hole_edge_distance` | 10 mm | Edge margin |
+| `hole_spacing` | 80 mm | Center-to-center spacing |
+| `pocket_size` | 30 mm | Pocket width and length |
+| `pocket_depth` | 3 mm | Leaves a 2 mm wall |
+| `pocket_fillet` | 5 mm | Pocket corner radius |
+| `corner_fillet` | 5 mm | External corner radius |
+| `edge_chamfer` | 0.5 mm | Deburring chamfer |
 
 ## Feature Sequence
 
 ### 1. Create Variables
 
-```python
-# Discovery phase
-docs = await search_documents(query="bracket project")
-doc_id = docs[0].id
-summary = await get_document_summary(doc_id)
-ws_id = summary['workspaces'][0].id
-elem_id = await find_part_studios(doc_id, ws_id)[0].id
-
-# Set all variables
-await set_variable(doc_id, ws_id, elem_id, "base_length", "100 mm", "Base plate length")
-await set_variable(doc_id, ws_id, elem_id, "base_width", "100 mm", "Base plate width")
-await set_variable(doc_id, ws_id, elem_id, "vertical_height", "75 mm", "Vertical plate height")
-await set_variable(doc_id, ws_id, elem_id, "plate_thickness", "5 mm", "Uniform thickness")
-await set_variable(doc_id, ws_id, elem_id, "hole_diameter", "6.5 mm", "M6 clearance hole")
-await set_variable(doc_id, ws_id, elem_id, "hole_edge_distance", "10 mm", "Hole edge margin")
-await set_variable(doc_id, ws_id, elem_id, "corner_fillet", "5 mm", "Corner fillet radius")
-```
+Search for “bracket project”, get its document summary, then find a Part Studio in the active workspace. Set the variables above with `set_variable` in the document’s Variable Studio.
 
 ### 2. Create Base Plate Profile
 
-```python
-# Sketch on Front plane
-await create_sketch_rectangle(
-    documentId=doc_id,
-    workspaceId=ws_id,
-    elementId=elem_id,
-    name="Base Plate Profile",
-    plane="Front",
-    corner1=[0, 0],
-    corner2=[100, 100],  # Will be driven by variables
-    variableWidth="base_width",
-    variableHeight="base_length"
-)
-
-# Feature ID returned: base_profile_sketch
-```
+On the Front plane, use `create_sketch_rectangle` to make the Base Plate Profile. Start at the origin and drive the two sides with `base_width` and `base_length`.
 
 ### 3. Create L-Profile Sketch
 
-```python
-# For this, we need a more complex sketch with both base and vertical
-# This would be a custom sketch with connected lines forming an L
+On the Right plane, sketch a closed L profile through these points, using the variables as dimensions:
 
-# Pseudo-code (not yet implemented in MCP):
-create_sketch_custom(
-    name="L-Bracket Profile",
-    plane="Right",
-    entities=[
-        # Base plate portion
-        line(start=[0, 0], end=["#base_length", 0]),
-        # Vertical portion
-        line(start=["#base_length", 0], end=["#base_length", "#vertical_height"]),
-        # Top edge
-        line(start=["#base_length", "#vertical_height"],
-             end=["#base_length - #plate_thickness", "#vertical_height"]),
-        # Step down
-        line(start=["#base_length - #plate_thickness", "#vertical_height"],
-             end=["#base_length - #plate_thickness", "#plate_thickness"]),
-        # Bottom inside edge
-        line(start=["#base_length - #plate_thickness", "#plate_thickness"],
-             end=[0, "#plate_thickness"]),
-        # Close profile
-        line(start=[0, "#plate_thickness"], end=[0, 0])
-    ]
-)
-```
+1. (0, 0)
+2. (base_length, 0)
+3. (base_length, vertical_height)
+4. (base_length − plate_thickness, vertical_height)
+5. (base_length − plate_thickness, plate_thickness)
+6. (0, plate_thickness)
+
+Return to the origin to close the profile.
 
 ### 4. Extrude L-Profile
 
-```python
-await create_extrude(
-    documentId=doc_id,
-    workspaceId=ws_id,
-    elementId=elem_id,
-    name="Bracket Body",
-    sketchFeatureId="l_profile_sketch",
-    depth=100,  # base_width
-    variableDepth="base_width",
-    operationType="NEW"
-)
-```
+Pass the L-profile sketch ID to `create_extrude`. Use `NEW` and drive the depth with `base_width`.
 
 ### 5. Create Mounting Hole Pattern (Base Plate)
 
-```python
-# Create single hole sketch
-create_sketch_circle(
-    name="Base Mounting Hole",
-    plane="Top",  # Top face of base plate
-    center=["#hole_edge_distance", "#hole_edge_distance"],
-    radius="#hole_diameter / 2",
-    variableRadius="hole_diameter"
-)
-
-# Extrude cut through
-await create_extrude(
-    name="Base Hole Cut",
-    sketchFeatureId="base_hole_sketch",
-    depth=5,  # Through plate_thickness
-    variableDepth="plate_thickness",
-    operationType="REMOVE"
-)
-
-# Pattern the hole (4 holes in corners)
-# This would require a pattern feature (not yet in MCP)
-create_linear_pattern(
-    feature="base_hole_cut",
-    direction1="X",
-    spacing1="#base_length - 2 * #hole_edge_distance",
-    count1=2,
-    direction2="Y",
-    spacing2="#base_width - 2 * #hole_edge_distance",
-    count2=2
-)
-```
+Sketch a circle on the top of the base at an offset of `hole_edge_distance` from each edge. Set its radius to half of `hole_diameter`. Extrude with `REMOVE` through `plate_thickness`. Pattern the cut twice in each direction, using the corresponding base dimension minus twice the edge distance as the spacing.
 
 ### 6. Create Weight Reduction Pockets
 
-```python
-# Central pocket in base plate
-create_sketch_rectangle(
-    name="Center Pocket",
-    plane="Top",
-    center=["#base_length / 2", "#base_width / 2"],  # Center of base
-    width="#pocket_size",
-    height="#pocket_size",
-    variableWidth="pocket_size",
-    variableHeight="pocket_size"
-)
-
-await create_extrude(
-    name="Pocket Cut",
-    sketchFeatureId="pocket_sketch",
-    depth=3,  # pocket_depth
-    variableDepth="pocket_depth",
-    operationType="REMOVE"
-)
-
-# Add pocket fillet (requires fillet feature - not yet in MCP)
-create_fillet(
-    name="Pocket Fillets",
-    edges="pocket_edges",
-    radius="#pocket_fillet",
-    variableRadius="pocket_fillet"
-)
-```
+Center a square on the base and drive both sides with `pocket_size`. Extrude it with `REMOVE` using `pocket_depth`, then fillet the pocket corners using `pocket_fillet`.
 
 ### 7. Add Corner Fillets
 
-```python
-# This requires fillet feature implementation
-create_fillet(
-    name="External Corner Fillets",
-    edges="all_external_edges",
-    radius="#corner_fillet",
-    variableRadius="corner_fillet"
-)
-```
+Select the external corner edge IDs and call `create_fillet` using `corner_fillet`.
 
 ### 8. Add Edge Chamfers (Deburring)
 
-```python
-# Small chamfer for sharp edge removal
-create_chamfer(
-    name="Deburring Chamfer",
-    edges="all_edges",
-    distance="#edge_chamfer",
-    variableDistance="edge_chamfer"
-)
-```
+Select the edges to deburr and call `create_chamfer` using `edge_chamfer`.
 
 ## Design Validation
 
 ### Modify and Test
 
-```python
-# Test 1: Change base size
-await set_variable(doc_id, ws_id, elem_id, "base_length", "150 mm")
-await set_variable(doc_id, ws_id, elem_id, "base_width", "150 mm")
-# ✅ All features should update automatically
-
-# Test 2: Change thickness
-await set_variable(doc_id, ws_id, elem_id, "plate_thickness", "3 mm")
-# ✅ Profile, holes, pockets should all adjust
-
-# Test 3: Change hole spacing
-await set_variable(doc_id, ws_id, elem_id, "hole_edge_distance", "15 mm")
-# ✅ Hole pattern should reposition
-```
+1. Change the length and width to 150 mm and check that the features update.
+2. Change the thickness to 3 mm and check the profile, holes, and pockets.
+3. Change the hole edge distance to 15 mm and check that the pattern moves.
 
 ## Manufacturing Notes
 
@@ -273,24 +123,13 @@ await set_variable(doc_id, ws_id, elem_id, "hole_edge_distance", "15 mm")
 ## Design Variations
 
 ### Heavy Duty Version
-```python
-await set_variable(doc_id, ws_id, elem_id, "plate_thickness", "8 mm")
-await set_variable(doc_id, ws_id, elem_id, "corner_fillet", "8 mm")
-# Remove weight reduction pockets
-```
+Set `plate_thickness` and `corner_fillet` to 8 mm. Remove the weight reduction pockets.
 
 ### Compact Version
-```python
-await set_variable(doc_id, ws_id, elem_id, "base_length", "75 mm")
-await set_variable(doc_id, ws_id, elem_id, "base_width", "75 mm")
-await set_variable(doc_id, ws_id, elem_id, "vertical_height", "50 mm")
-```
+Set `base_length` and `base_width` to 75 mm, and `vertical_height` to 50 mm.
 
 ### Different Mounting Pattern
-```python
-await set_variable(doc_id, ws_id, elem_id, "hole_diameter", "8.5 mm")  # M8
-await set_variable(doc_id, ws_id, elem_id, "hole_spacing", "100 mm")  # Wider spacing
-```
+Set `hole_diameter` to 8.5 mm for M8 hardware and change `hole_spacing` to 100 mm.
 
 ## Key Takeaways
 
