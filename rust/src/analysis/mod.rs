@@ -6,6 +6,7 @@ pub mod compare;
 pub mod connections;
 pub mod explain;
 pub mod face_cs;
+pub mod face_gap;
 pub mod folders;
 pub mod geometry;
 pub mod hardware;

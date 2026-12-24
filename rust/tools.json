@@ -3189,5 +3189,220 @@
     "elementType"
    ]
   }
+ },
+ {
+  "name": "inspect_assembly_occurrence",
+  "description": "Read an existing Onshape assembly from its URL. Find candidate parts by name or assembly path, then inspect a full occurrence path to see its source, placement, mates, and optional face references. Candidate and face lists are paginated. Use assembly.state for follow-up views and measurements.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "assemblyUrl": {
+     "type": "string",
+     "description": "Onshape assembly tab URL, including any configuration query parameter."
+    },
+    "assemblyState": {
+     "type": "string",
+     "description": "Optional immutable state returned as assembly.state by inspect_assembly_occurrence. Pass it with the same assembly URL to reuse the observed state."
+    },
+    "search": {
+     "type": "string",
+     "description": "Optional component name or keywords from the user's question. Omit for an assembly-wide list."
+    },
+    "occurrencePath": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "minItems": 1,
+     "description": "Full root-to-part instance ID path from inspect_assembly_occurrence."
+    },
+    "includeFaces": {
+     "type": "boolean",
+     "description": "Include source face IDs and available CAD geometry in assembly coordinates for the selected occurrence."
+    },
+    "offset": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "Pagination offset returned for candidates or faces."
+    }
+   },
+   "required": [
+    "assemblyUrl"
+   ]
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "capture_occurrence_view",
+  "description": "Render a focused view or cutaway highlighting one exact assembly occurrence in orange. Keep selected context parts or nearby mates in gray, and return a legend and model state. This does not change the model.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "assemblyUrl": {
+     "type": "string",
+     "description": "Onshape assembly tab URL, including any configuration query parameter."
+    },
+    "assemblyState": {
+     "type": "string",
+     "description": "Optional immutable state returned as assembly.state by inspect_assembly_occurrence. Pass it with the same assembly URL to reuse the observed state."
+    },
+    "occurrencePath": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "minItems": 1,
+     "description": "Full root-to-part instance ID path from inspect_assembly_occurrence."
+    },
+    "contextPaths": {
+     "type": "array",
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "minItems": 1,
+      "description": "Full root-to-part instance ID path from inspect_assembly_occurrence."
+     },
+     "maxItems": 12,
+     "description": "Explicit context occurrences. Defaults to up to eight parts from mate endpoints when omitted."
+    },
+    "isolate": {
+     "type": "boolean",
+     "description": "Render only the selected occurrence. A different section anchor can position the cut without being rendered."
+    },
+    "view": {
+     "type": "string",
+     "enum": [
+      "front",
+      "back",
+      "left",
+      "right",
+      "top",
+      "bottom",
+      "iso"
+     ],
+     "default": "iso"
+    },
+    "sectionPlane": {
+     "type": "string",
+     "enum": [
+      "Front",
+      "Top",
+      "Right"
+     ],
+     "description": "Optional cut through the center of the anchor along this assembly plane."
+    },
+    "sectionOccurrencePath": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "minItems": 1,
+     "description": "Full root-to-part instance ID path from inspect_assembly_occurrence."
+    },
+    "sectionFaceId": {
+     "type": "string",
+     "description": "Optional face on the section anchor. Center the cut on its tessellated extent along the plane normal."
+    },
+    "outputWidth": {
+     "type": "integer",
+     "minimum": 100,
+     "maximum": 1600,
+     "default": 800
+    },
+    "outputHeight": {
+     "type": "integer",
+     "minimum": 100,
+     "maximum": 1600,
+     "default": 600
+    }
+   },
+   "required": [
+    "assemblyUrl",
+    "occurrencePath"
+   ]
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "measure_occurrence_faces",
+  "description": "Measure two selected assembly faces without editing the model. Compare CAD plane angles and separation or cylindrical axes, and optionally estimate the closest gap between the bounded mesh faces. Results include selected occurrences, units, and limitations.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "assemblyUrl": {
+     "type": "string",
+     "description": "Onshape assembly tab URL, including any configuration query parameter."
+    },
+    "assemblyState": {
+     "type": "string",
+     "description": "Optional immutable state returned as assembly.state by inspect_assembly_occurrence. Pass it with the same assembly URL to reuse the observed state."
+    },
+    "first": {
+     "type": "object",
+     "properties": {
+      "occurrencePath": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "minItems": 1,
+       "description": "Full root-to-part instance ID path from inspect_assembly_occurrence."
+      },
+      "faceId": {
+       "type": "string",
+       "description": "Source face ID from occurrence inspection."
+      }
+     },
+     "required": [
+      "occurrencePath",
+      "faceId"
+     ]
+    },
+    "second": {
+     "type": "object",
+     "properties": {
+      "occurrencePath": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "minItems": 1,
+       "description": "Full root-to-part instance ID path from inspect_assembly_occurrence."
+      },
+      "faceId": {
+       "type": "string",
+       "description": "Source face ID from occurrence inspection."
+      }
+     },
+     "required": [
+      "occurrencePath",
+      "faceId"
+     ]
+    },
+    "mode": {
+     "type": "string",
+     "enum": [
+      "analytic",
+      "gap",
+      "both"
+     ],
+     "default": "both"
+    }
+   },
+   "required": [
+    "assemblyUrl",
+    "first",
+    "second"
+   ]
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
  }
 ]

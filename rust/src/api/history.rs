@@ -47,6 +47,20 @@ fn read_result(response: &Value) -> Result<Value> {
 pub struct HistoryManager<'a>(pub &'a OnshapeClient);
 
 impl HistoryManager<'_> {
+  /// Query the selected part's faces without modifying its feature list.
+  pub async fn inspect_faces(&self, source: &PartSource, part_id: &str) -> Result<Value> {
+    let part_id = pyfmt::dumps(&json!(part_id), None, true);
+    let script = include_str!("scripts/inspect_faces.fs").trim_end();
+    let data = json!({"script": script.replace("SELECTED_PART_ID", &part_id)});
+    let mut params = vec![("rollbackBarIndex", "-1".to_string())];
+    params.extend(source_params(source));
+    let path = format!(
+      "/api/v8/partstudios/d/{}/{}/e/{}/featurescript",
+      source.document_id, source.state, source.element_id
+    );
+    read_result(&self.0.post(&path, Some(&data), &params).await?)
+  }
+
   /// Measure every part, and the faces that some features made, with one request.
   ///
   /// `rollback_index` is how many features to apply, or -1 for all. The rollback bar the

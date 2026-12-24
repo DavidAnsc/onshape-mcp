@@ -18,6 +18,21 @@ fn state_path((did, wid, eid): Ids<'_>, microversion: Option<&str>) -> String {
 }
 
 impl AssemblyManager<'_> {
+  pub async fn inspect_definition(
+    &self,
+    did: &str,
+    state: &str,
+    eid: &str,
+    configuration: &str,
+  ) -> Result<Value> {
+    let path = format!("/api/v9/assemblies/d/{did}/{state}/e/{eid}");
+    let mut params = vec![("includeMateFeatures", "true".into())];
+    if !configuration.is_empty() {
+      params.push(("configuration", configuration.into()));
+    }
+    self.0.get(&path, &params).await
+  }
+
   /// Get the definition of an assembly, as it is now or at a past state.
   pub async fn get_assembly_definition(
     &self,
