@@ -89,6 +89,19 @@ pub fn path_of(occurrence: &Value) -> PartPath {
 ///
 /// Instances that Onshape places but doesn't describe are kept, with an empty `instance`.
 pub fn placed_parts(definition: &Value, include_hidden: bool) -> Vec<PlacedPart> {
+  read_parts(definition, include_hidden, false).0
+}
+
+/// Placement for inspection, with the unresolved paths reported to the caller.
+pub fn verified_parts(definition: &Value) -> (Vec<PlacedPart>, Vec<PartPath>) {
+  read_parts(definition, true, true)
+}
+
+fn read_parts(
+  definition: &Value,
+  include_hidden: bool,
+  require_placement: bool,
+) -> (Vec<PlacedPart>, Vec<PartPath>) {
   let root = definition.at("rootAssembly");
   let subassemblies = definition.list("subAssemblies");
   // Instance IDs are only unique within one assembly, so look them up level by level.
@@ -98,10 +111,15 @@ pub fn placed_parts(definition: &Value, include_hidden: bool) -> Vec<PlacedPart>
     .map(|assembly| (definition_key(assembly), level(assembly)))
     .collect();
   let top_level = level(root);
-  let mut anywhere = top_level.clone();
-  subassemblies
-    .iter()
-    .for_each(|assembly| anywhere.extend(level(assembly)));
+  let anywhere = if require_placement {
+    Level::new()
+  } else {
+    let mut anywhere = top_level.clone();
+    subassemblies
+      .iter()
+      .for_each(|assembly| anywhere.extend(level(assembly)));
+    anywhere
+  };
 
   let occurrences = root.list("occurrences");
   let hidden: HashSet<PartPath> = occurrences
@@ -117,6 +135,7 @@ pub fn placed_parts(definition: &Value, include_hidden: bool) -> Vec<PlacedPart>
 
   let unknown = Arc::new(Value::Object(Default::default()));
   let mut parts = Vec::new();
+  let mut unresolved = Vec::new();
   for item in occurrences {
     let path = path_of(item);
     if path.is_empty() || parents.contains(&path) {
@@ -143,6 +162,17 @@ pub fn placed_parts(definition: &Value, include_hidden: bool) -> Vec<PlacedPart>
     {
       continue;
     }
+    let pose = item.at("transform");
+    let transform = if require_placement && pose.as_array().is_none_or(|values| values.len() != 16)
+    {
+      None
+    } else {
+      matrix(pose)
+    };
+    if require_placement && (Arc::ptr_eq(instance, &unknown) || transform.is_none()) {
+      unresolved.push(path);
+      continue;
+    }
     let names: Vec<&str> = chain
       .iter()
       .zip(&path)
@@ -156,12 +186,12 @@ pub fn placed_parts(definition: &Value, include_hidden: bool) -> Vec<PlacedPart>
       .collect();
     parts.push(PlacedPart {
       name: names.join(" / "),
-      transform: matrix(item.at("transform")).unwrap_or(IDENTITY),
+      transform: transform.unwrap_or(IDENTITY),
       instance: instance.clone(),
       path,
     });
   }
-  parts
+  (parts, unresolved)
 }
 
 pub fn matrix(value: &Value) -> Option<Mat4> {

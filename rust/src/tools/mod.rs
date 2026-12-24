@@ -14,6 +14,7 @@ mod folders;
 mod hardware;
 mod highlight;
 mod hole_fit;
+mod inspection;
 mod interference;
 mod mass;
 mod mate;
@@ -142,6 +143,11 @@ pub async fn call(context: &Context, name: &str, args: &Args) -> Result<Content>
   const CHECK_WORKSPACE: &str = ". Check that the document/workspace IDs are valid.";
   let c = context;
   Ok(match name {
+    "inspect_assembly_occurrence" => report_named(name, inspection::inspect(c, args).await),
+    "capture_occurrence_view" => inspection::capture(c, args)
+      .await
+      .unwrap_or_else(|error| report_named(name, Err(error))),
+    "measure_occurrence_faces" => report_named(name, inspection::measure(c, args).await),
     "list_documents" => report(
       document::list(c, args).await,
       "listing documents",

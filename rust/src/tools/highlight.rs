@@ -29,7 +29,7 @@ const PALETTE: [(&str, Vec3); 8] = [
   ("cyan", [0.10, 0.80, 0.90]),
   ("pink", [1.00, 0.50, 0.75]),
 ];
-const OTHERS: Vec3 = [0.85, 0.85, 0.85];
+pub(super) const OTHERS: Vec3 = [0.85, 0.85, 0.85];
 
 pub async fn capture(context: &Context, name: &str, args: &Args) -> Content {
   let result = capture_or_fail(context, args).await;

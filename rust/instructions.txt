@@ -1,5 +1,11 @@
 Onshape CAD tools. Inputs and outputs are in inches and degrees unless they say otherwise.
 
+Inspecting an existing assembly:
+1. Start from its Onshape URL with inspect_assembly_occurrence. Use keywords from the user's question or browse the occurrence index. Ask only when choosing between plausible occurrences would change the answer.
+2. Follow the full occurrence path into inspect_assembly_occurrence or capture_occurrence_view. Keep the same URL and pass the returned assembly.state as assemblyState. Turn on includeFaces to find source face IDs for the selected occurrence.
+3. Use measure_occurrence_faces to compare the selected faces. Report CAD measurements in mm and degrees and label mesh gaps as estimates. State what mates and geometry show, and label any inference about a part's purpose or movement.
+4. Keep inspection read-only. The three inspection tools do not change the model. get_face_coordinate_system creates a temporary mate connector and is not suitable for this workflow.
+
 Renaming and grouping an existing model:
 1. Outline it: get_part_outline and get_feature_outline for a Part Studio, get_assembly_outline for an assembly. Each ends with what needs attention.
 2. Look closer at anything still unclear: capture_highlighted_screenshot for several parts or features at once, explain_feature for one feature. Don't guess a name from a default name.
