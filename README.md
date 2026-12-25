@@ -4,7 +4,7 @@ Enhanced Model Context Protocol (MCP) server for programmatic CAD modeling with 
 
 ## Features
 
-This MCP server provides comprehensive programmatic access to Onshape's REST API, enabling:
+This MCP server works through Onshape's web page by default, so it doesn't use up the yearly API calls. It can use Onshape's REST API instead if you [turn that on](#install-from-source). It enables:
 
 ### Core Capabilities
 
@@ -26,8 +26,8 @@ This MCP server provides comprehensive programmatic access to Onshape's REST API
 
 - macOS or Linux
 - Rust 1.88 or newer, Cargo, CMake, and a C++ build toolchain
-- Chrome or Chromium, matching ChromeDriver, and Onshape sign-in for browser workflows
-- Onshape API keys for workflows that use REST
+- Chrome or Chromium, matching ChromeDriver, and an Onshape sign-in
+- Onshape API keys, only for REST
 
 ### Install from source
 
@@ -57,6 +57,8 @@ It reads these settings from the environment, or from a `.env` file in the folde
 HTTP has no sign-in of its own, and sessions close after 15 idle minutes.
 
 #### Browser workflows
+
+Onshape's [terms of use](https://www.onshape.com/en/legal/terms-of-use) don't allow automated access to its web page, so using the browser is at your own risk. A tool never switches to REST by itself.
 
 `find_part_studios` reads names and IDs from the Onshape tab bar when browser sign-in is configured. It uses REST when only the API is configured. It traverses tab folders through the tab strip and reports an error if it cannot verify a complete list. With REST disabled, `get_elements` uses the same traversal for all tabs or one type (Part Studio, Assembly, Variable Studio or Feature Studio). Data-type metadata uses REST.
 

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 # Onshape MCP Server
 
-Rust MCP server that exposes Onshape's REST API as CAD modeling tools. The crate and tool manifest live in `rust/`.
+Rust MCP server that exposes Onshape as CAD modeling tools, through its web page by default or its REST API. The crate and tool manifest live in `rust/`.
 
 ## Commands
 
@@ -17,7 +17,7 @@ make test-cov
 cargo run --locked --manifest-path rust/Cargo.toml -- --http --port 3000
 ```
 
-Credentials come from `ONSHAPE_ACCESS_KEY` and `ONSHAPE_SECRET_KEY`, or a `.env` in the working directory. Tests use mock responses and need no Onshape credentials. See [the testing guide](docs/TESTING.md) for fixture recording and benchmarks.
+The browser signs in with `ONSHAPE_EMAIL` and `ONSHAPE_PASSWORD`. REST needs `ONSHAPE_API_ENABLED=1`, `ONSHAPE_ACCESS_KEY` and `ONSHAPE_SECRET_KEY`. All can be in a `.env` in the working directory. Tests use mock responses and need no Onshape credentials. See [the testing guide](docs/TESTING.md) for fixture recording and benchmarks.
 
 ## Project Conventions
 
@@ -28,9 +28,9 @@ Credentials come from `ONSHAPE_ACCESS_KEY` and `ONSHAPE_SECRET_KEY`, or a `.env`
 
 The schemas are in `rust/tools.json`, and `rust/src/server.rs` serves them over MCP. Handlers in `rust/src/tools/` use the REST wrappers in `api/`, feature builders in `builders/`, and geometry routines in `analysis/`.
 
-**Adding a tool**: add its schema to `rust/tools.json`, a handler in `rust/src/tools/`, and a branch in `call` in `rust/src/tools/mod.rs`. `tests/replay.rs` fails for a tool without cases, so write some by hand in `parity/cases/<tool>.json`, in the same format as the recorded ones. Handlers return errors as text rather than failing.
+**Adding a tool**: add its schema to `rust/tools.json`, a handler in `rust/src/tools/`, and a branch in `call` in `rust/src/tools/mod.rs`. If it works without REST, also add it to `has_browser_route` there. `tests/replay.rs` fails for a tool without cases, so write some by hand in `parity/cases/<tool>.json`, in the same format as the recorded ones. Handlers return errors as text rather than failing.
 
-**Folders** (`rust/src/browser/`, Rust only): Onshape's API can't make them, so these tools drive its web page through ChromeDriver. Everything that depends on the page is in `rust/src/browser/`: `page.rs` has the shared clicking and typing, and the other files and scripts each cover one list or dialog. In a Part Studio, Onshape also takes every feature between the first and last selected one.
+**Browser** (`rust/src/browser/`): with REST off, the tools drive Onshape's web page through ChromeDriver. Folders always do, since the API can't make them. Everything that depends on the page is in `rust/src/browser/`: `page.rs` has the shared clicking and typing, and the other files and scripts each cover one list or dialog. In a Part Studio, Onshape also takes every feature between the first and last selected one.
 
 **Measuring** (`rust/src/browser/probe.rs`): the "MCP probe" custom feature in `rust/src/browser/scripts/mcp_tools.fs` prints measurements from its dialog, which is always cancelled. Onshape runs the installed copy, so after changing the script, update it in Onshape and create a new version.
 
