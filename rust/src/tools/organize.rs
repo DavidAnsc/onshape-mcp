@@ -8,6 +8,7 @@ use super::errors::{describe_error, describe_plainly, is_rate_limited};
 use super::reasons::{assembly_reasons, is_problem, part_studio_reason};
 use super::{Args, Context, ids, text_or, texts};
 use crate::analysis::explain::summarize_created;
+use crate::analysis::folders::{Kind, Node};
 use crate::analysis::outline::{format_assembly_outline, format_feature_outline};
 use crate::analysis::unique;
 use crate::api::Ids;
@@ -34,6 +35,9 @@ pub async fn run(context: &Context, name: &str, args: &Args) -> Result<String> {
 
 async fn outline_features(context: &Context, args: &Args) -> Result<String> {
   let ids = ids(args)?;
+  if !context.client.api_enabled() {
+    return browser_outline(context, ids, "partstudio").await;
+  }
   let organize = OrganizeManager(&context.client);
   let feature_list = organize.get_features(ids, ElementType::PartStudio).await?;
   match what_features_made(context, ids, &feature_list).await {
@@ -43,6 +47,70 @@ async fn outline_features(context: &Context, args: &Args) -> Result<String> {
       format_feature_outline(&feature_list, &HashMap::new()),
       describe_plainly(&error)
     )),
+  }
+}
+
+pub async fn browser_outline(context: &Context, ids: Ids<'_>, icon: &str) -> Result<String> {
+  let job = context.browser.open_tree(ids).await?;
+  let tree = job
+    .read_element_tree(ids, icon)
+    .await
+    .map_err(|error| job.explain(error))?;
+  let (title, coverage) = if icon == "partstudio" {
+    (
+      "Part Studio feature tree (browser)",
+      "API access is needed for feature parameters, references, and created geometry.",
+    )
+  } else {
+    (
+      "Assembly tree (browser)",
+      "This view lists the visible instance and mate tree. API access adds mate endpoints, hardware details, and group membership.",
+    )
+  };
+  let mut lines = vec![title.into(), coverage.into()];
+  if tree.0.is_empty() {
+    lines.push("No tree entries found.".into());
+  }
+  for node in &tree.0 {
+    outline_node(node, 0, &mut lines);
+  }
+  Ok(lines.join("\n"))
+}
+
+fn outline_node(node: &Node, depth: usize, lines: &mut Vec<String>) {
+  let indent = "  ".repeat(depth);
+  let states: Vec<_> = [(node.suppressed, "suppressed"), (node.broken, "error")]
+    .into_iter()
+    .filter_map(|(shown, label)| shown.then_some(label))
+    .collect();
+  let status = if states.is_empty() {
+    String::new()
+  } else {
+    format!(" [{}]", states.join(", "))
+  };
+  if let Some(members) = &node.members {
+    lines.push(format!(
+      "{indent}- Folder {} ID: {}{status}",
+      node.name, node.id
+    ));
+    for member in members {
+      outline_node(member, depth + 1, lines);
+    }
+  } else {
+    let kind = match node.kind {
+      Kind::Feature => "",
+      Kind::Instance => "Instance ",
+      Kind::Mate => "Mate ",
+    };
+    let detail = if node.detail.is_empty() {
+      String::new()
+    } else {
+      format!(" ({})", node.detail)
+    };
+    lines.push(format!(
+      "{indent}- {kind}{}{detail} ID: {}{status}",
+      node.name, node.id
+    ));
   }
 }
 
@@ -79,6 +147,9 @@ async fn what_features_made(
 
 async fn outline_assembly(context: &Context, args: &Args) -> Result<String> {
   let ids = ids(args)?;
+  if !context.client.api_enabled() {
+    return browser_outline(context, ids, "assembly").await;
+  }
   let params = [("includeMateFeatures", "true".to_string())];
   let definition = AssemblyManager(&context.client)
     .get_assembly_definition(ids, &params, None)

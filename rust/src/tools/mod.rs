@@ -34,12 +34,12 @@ use rmcp::model::ContentBlock;
 use serde_json::{Map, Value};
 use tokio::sync::Semaphore;
 
-use self::errors::{describe_error, describe_plainly, shorten};
+use self::errors::{describe_error, describe_plainly, is_quota_exhausted, shorten};
 use crate::api::Ids;
 use crate::api::client::OnshapeClient;
 use crate::browser::Browser;
 use crate::error::{Error, Result};
-use crate::json::Json;
+use crate::json::{Json, truthy};
 
 pub type Args = Map<String, Value>;
 pub type Content = Vec<ContentBlock>;
@@ -59,7 +59,7 @@ pub struct Context {
   /// Lets one job at a time draw or intersect geometry, which needs a lot of memory.
   pub heavy: Semaphore,
   pub export_waits: Vec<Duration>,
-  /// Does what Onshape's API can't.
+  /// Runs tools that use the Onshape page.
   pub browser: Arc<Browser>,
 }
 
@@ -98,6 +98,7 @@ pub fn texts(args: &Args, key: &str) -> Vec<String> {
 /// Turn a result into text, with `hint` after the status if Onshape refused a request.
 fn report(result: Result<String>, doing: &str, hint: &str) -> Content {
   let text = result.unwrap_or_else(|error| match error.status() {
+    _ if is_quota_exhausted(&error) => format!("Error {doing}: {}", describe_error(&error)),
     Some(status) => format!("Error {doing}: API returned {status}{hint}"),
     None => format!("Error {doing}: {error}"),
   });
@@ -134,6 +135,27 @@ fn report_unchanged(name: &str, result: Result<String>) -> Content {
     format!("Error in {name}, nothing was changed: {problem}")
   });
   vec![ContentBlock::text(text)]
+}
+
+pub fn has_browser_route(name: &str, arguments: &Args) -> bool {
+  match name {
+    "get_folders"
+    | "search_documents"
+    | "get_document"
+    | "get_document_summary"
+    | "find_part_studios"
+    | "get_variables"
+    | "get_features"
+    | "get_assembly_features"
+    | "get_assembly_outline"
+    | "get_feature_outline"
+    | "get_parts"
+    | "get_elements" => true,
+    // The page doesn't show when a document was created.
+    "list_documents" => arguments.text("sortBy") != "createdAt",
+    "apply_folders" => truthy(arguments.at("checkOnly")),
+    _ => false,
+  }
 }
 
 /// An error is for what the Python version doesn't catch itself.

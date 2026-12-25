@@ -4,7 +4,10 @@ const pause = (time) => new Promise((resolve) => setTimeout(resolve, time));
 const drawn = () => [...box.querySelectorAll(".os-list-item")].filter((row) =>
   row.classList.contains("ns-user-feature") && !row.classList.contains("ns-rollbackbar-holder"));
 const id = (row) => row.getAttribute("feature-id") || row.getAttribute("data-id");
-const icons = (row) => [...row.querySelectorAll("use")].map((use) => use.getAttribute("xlink:href"));
+const icons = (row) => [...row.querySelectorAll("use")].flatMap((use) => {
+  const icon = use.getAttribute("href") || use.getAttribute("xlink:href");
+  return icon ? [icon] : [];
+});
 const isFolder = (row) => row.classList.contains("is-folder") || icons(row).includes("#svg-icon-folder");
 
 const walk = async (visit) => {
@@ -37,6 +40,14 @@ const kind = (row) => {
   return document.querySelector(".os-list-item.is-instance") ? "other" : "feature";
 };
 
+// What Onshape calls the type of a feature. Mates only show it as their icon.
+const type = (row) => {
+  if (!row.classList.contains("is-mate-item")) return row.getAttribute("feature-type") || "";
+  const states = ["leaf", "collapsed", "expanded", "folder"];
+  const names = icons(row).map((icon) => icon.replace("#svg-icon-", ""));
+  return names.find((name) => !states.includes(name) && !name.includes("error")) || "";
+};
+
 return (async () => {
   await walk(unfold);
   const rows = new Map();
@@ -48,6 +59,7 @@ return (async () => {
         id: id(row),
         name: row.querySelector(".os-list-item-name")?.innerText.trim() ?? row.innerText.trim(),
         kind: kind(row),
+        type: isFolder(row) ? "" : type(row),
         folder: isFolder(row),
         depth: parseFloat(indent),
         top: row.getBoundingClientRect().top + box.scrollTop,

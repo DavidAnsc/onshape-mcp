@@ -32,6 +32,8 @@ pub struct Node {
   pub id: String, // empty for a folder that doesn't exist yet
   pub name: String,
   pub kind: Kind,
+  /// Such as "extrude" or "fastened", or empty if the page doesn't say it.
+  pub detail: String,
   pub suppressed: bool,
   pub broken: bool,
   /// What is inside, if this is a folder.
@@ -127,6 +129,7 @@ impl Tree {
         id: row.text("id").into(),
         name: if folder { without_count(name) } else { name }.into(),
         kind,
+        detail: row.text("type").into(),
         suppressed: truthy(row.at("suppressed")),
         broken: truthy(row.at("broken")),
         members: folder.then(Vec::new),
@@ -265,6 +268,7 @@ impl Tree {
           id: String::new(),
           name: name.clone(),
           kind: members[0].kind,
+          detail: String::new(),
           suppressed: false,
           broken: false,
           members: Some(members),
@@ -464,6 +468,15 @@ mod tests {
       row("d", "feature", 0, false),
       row("e", "feature", 0, false),
     ]))
+  }
+
+  #[test]
+  fn keeps_what_the_page_calls_a_type() {
+    let mut mate = row("m", "mate", 0, false);
+    mate["type"] = "fastened".into();
+    let tree = Tree::parse(&json!([row("i", "instance", 0, false), mate]));
+    let details: Vec<&str> = tree.0.iter().map(|node| node.detail.as_str()).collect();
+    assert_eq!(details, ["", "fastened"]);
   }
 
   /// i1, i2 with a part inside, I(i3), m1, m2 with a connector inside, M(m3)

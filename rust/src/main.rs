@@ -75,9 +75,18 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
   let setting = |name: &str| settings.get(name).unwrap_or_default();
   let base_url = settings.get("ONSHAPE_BASE_URL");
-  let client = OnshapeClient::new(
-    &setting("ONSHAPE_ACCESS_KEY"),
-    &setting("ONSHAPE_SECRET_KEY"),
+  let access_key = setting("ONSHAPE_ACCESS_KEY");
+  let secret_key = setting("ONSHAPE_SECRET_KEY");
+  let credentials = match settings.get("ONSHAPE_API_ENABLED").as_deref() {
+    None | Some("0") => None,
+    Some("1") if !access_key.is_empty() && !secret_key.is_empty() => {
+      Some((access_key.as_str(), secret_key.as_str()))
+    }
+    Some("1") => return Err("ONSHAPE_API_ENABLED=1 requires both Onshape API keys".into()),
+    Some(_) => return Err("ONSHAPE_API_ENABLED must be 0 or 1".into()),
+  };
+  let client = OnshapeClient::with_credentials(
+    credentials,
     base_url.as_deref().unwrap_or("https://cad.onshape.com"),
     REQUEST_TIMEOUT,
   )?;
@@ -131,7 +140,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
   Ok(())
 }
 
-/// None without an email and password, which only the folder tools need.
+/// None without the sign-in settings used by the browser tools.
 fn browser_settings(settings: &Settings) -> Option<browser::Settings> {
   let home = std::env::var("HOME").unwrap_or_default();
   let profile = settings.get("ONSHAPE_BROWSER_PROFILE");

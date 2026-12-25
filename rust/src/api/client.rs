@@ -1,5 +1,7 @@
 //! Onshape REST client. Never logs request or response bodies: they can be tens of megabytes.
 
+use std::cell::Cell;
+use std::future::Future;
 use std::io::{self, BufReader, Read};
 use std::path::Path;
 use std::time::Duration;
@@ -21,9 +23,33 @@ const WAITING_CHUNKS: usize = 4;
 
 pub type Params<'a> = &'a [(&'a str, String)];
 
+#[derive(Clone, Copy, Default)]
+struct Usage {
+  attempts: usize,
+  counted: usize,
+}
+
+tokio::task_local! {
+  static USAGE: Cell<Usage>;
+}
+
+pub(crate) async fn track_usage<T>(tool: &str, call: impl Future<Output = T>) -> T {
+  USAGE
+    .scope(Cell::default(), async {
+      let result = call.await;
+      let usage = USAGE.with(Cell::get);
+      crate::log::debug(&format!(
+        "{tool}: {} Onshape API request(s), {} successful or redirected",
+        usage.attempts, usage.counted
+      ));
+      result
+    })
+    .await
+}
+
 pub struct OnshapeClient {
   base_url: String,
-  authorization: String,
+  authorization: Option<String>,
   http: reqwest::Client,
   files: reqwest::Client,
   geometry: Semaphore,
@@ -37,6 +63,14 @@ impl OnshapeClient {
     base_url: &str,
     timeout: Duration,
   ) -> Result<Self> {
+    Self::with_credentials(Some((access_key, secret_key)), base_url, timeout)
+  }
+
+  pub fn with_credentials(
+    credentials: Option<(&str, &str)>,
+    base_url: &str,
+    timeout: Duration,
+  ) -> Result<Self> {
     let client = |timeout: Duration, redirects: redirect::Policy| {
       reqwest::Client::builder()
         .connect_timeout(timeout)
@@ -47,15 +81,30 @@ impl OnshapeClient {
     };
     Ok(Self {
       base_url: base_url.trim_end_matches('/').into(),
-      authorization: format!(
-        "Basic {}",
-        STANDARD.encode(format!("{access_key}:{secret_key}"))
-      ),
+      authorization: credentials.map(|(access_key, secret_key)| {
+        format!(
+          "Basic {}",
+          STANDARD.encode(format!("{access_key}:{secret_key}"))
+        )
+      }),
       http: client(timeout, redirect::Policy::none())?,
       // Exports can be large. A redirect to another host doesn't get the credentials.
       files: client(timeout * 10, redirect::Policy::limited(20))?,
       geometry: Semaphore::new(MAX_GEOMETRY_REQUESTS),
     })
+  }
+
+  pub(crate) fn require_api(&self) -> Result<&str> {
+    self.authorization.as_deref().ok_or_else(|| {
+      Error::other(
+        "ApiDisabled",
+        "This operation needs the Onshape API. Set ONSHAPE_API_ENABLED=1 and configure both API keys on the server to allow API calls.",
+      )
+    })
+  }
+
+  pub(crate) fn api_enabled(&self) -> bool {
+    self.authorization.is_some()
   }
 
   async fn send(
@@ -82,16 +131,26 @@ impl OnshapeClient {
   }
 
   async fn run(&self, method: Method, path: &str, request: RequestBuilder) -> Result<Response> {
-    let result = request
-      .header("Authorization", &self.authorization)
-      .send()
-      .await;
+    let authorization = self.require_api()?;
+    let _ = USAGE.try_with(|usage| {
+      let mut current = usage.get();
+      current.attempts += 1;
+      usage.set(current);
+    });
+    let result = request.header("Authorization", authorization).send().await;
     let response = result.map_err(|error| {
       let error = transport_error(error);
       crate::log::error(&format!("{method} {path}: {}", error.kind()));
       error
     })?;
     let status = response.status();
+    if status.is_success() || status.is_redirection() {
+      let _ = USAGE.try_with(|usage| {
+        let mut current = usage.get();
+        current.counted += 1;
+        usage.set(current);
+      });
+    }
     if status.is_success() {
       crate::log::debug(&format!("{method} {path}: {}", status.as_u16()));
       return Ok(response);

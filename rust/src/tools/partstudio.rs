@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
+use super::organize::browser_outline;
 use super::{Args, Context, ids};
 use crate::analysis::METERS_TO_INCHES;
 use crate::analysis::geometry::Vec3;
@@ -27,14 +28,23 @@ pub async fn create(context: &Context, args: &Args) -> Result<String> {
 }
 
 pub async fn get_features(context: &Context, args: &Args) -> Result<String> {
+  let ids = ids(args)?;
+  if !context.client.api_enabled() {
+    return browser_outline(context, ids, "partstudio").await;
+  }
   let manager = PartStudioManager(&context.client);
-  let features = manager.get_features(ids(args)?).await?;
+  let features = manager.get_features(ids).await?;
   Ok(format!("Features data: {}", pyfmt::repr(&features)))
 }
 
 pub async fn get_parts(context: &Context, args: &Args) -> Result<String> {
-  let manager = PartStudioManager(&context.client);
-  let parts = manager.get_parts(ids(args)?).await?;
+  let ids = ids(args)?;
+  let browser = !context.client.api_enabled();
+  let parts = if browser {
+    context.browser.parts(ids).await?
+  } else {
+    PartStudioManager(&context.client).get_parts(ids).await?
+  };
   let parts = parts.as_array().map_or(&[][..], Vec::as_slice);
   if parts.is_empty() {
     return Ok("No parts found in Part Studio".into());
@@ -56,8 +66,13 @@ pub async fn get_parts(context: &Context, args: &Args) -> Result<String> {
       text
     })
     .collect();
+  let note = if browser {
+    "\n\nBrowser parts list. API access adds body type and state."
+  } else {
+    ""
+  };
   Ok(format!(
-    "Found {} part(s):\n\n{}",
+    "Found {} part(s):\n\n{}{note}",
     parts.len(),
     list.join("\n\n")
   ))

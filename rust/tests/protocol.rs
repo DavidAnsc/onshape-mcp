@@ -90,8 +90,12 @@ struct Pipe {
 }
 
 impl Pipe {
-  fn start(directory: &std::path::Path, base: &str) -> (Child, Self) {
-    let mut child = server()
+  fn start(directory: &std::path::Path, base: &str, api_enabled: bool) -> (Child, Self) {
+    let mut command = server();
+    if api_enabled {
+      command.env("ONSHAPE_API_ENABLED", "1");
+    }
+    let mut child = command
       .current_dir(directory)
       .env("ONSHAPE_BASE_URL", base)
       .stdin(Stdio::piped())
@@ -140,11 +144,45 @@ async fn wait(child: &mut Child) {
 #[tokio::test]
 async fn stdio_serves_tools() {
   let directory = tempfile::tempdir().unwrap();
-  let (mut child, mut pipe) = Pipe::start(directory.path(), "http://127.0.0.1:1");
+  let (mut child, mut pipe) = Pipe::start(directory.path(), "http://127.0.0.1:1", false);
   check_info(&pipe.call(initialize()).await);
   pipe.send(initialized()).await;
   check_tools(&pipe.call(request(2, "tools/list", json!({}))).await);
   check_validation(&pipe.call(invalid_call()).await);
+  let calls = [
+    ("list_documents", json!({"sortBy": "createdAt"})),
+    ("create_document", json!({"name": "Test"})),
+    (
+      "get_body_details",
+      json!({"documentId": "d", "workspaceId": "w", "elementId": "e"}),
+    ),
+    (
+      "get_face_coordinate_system",
+      json!({"documentId": "d", "workspaceId": "w", "elementId": "e", "instanceId": "i", "faceId": "f"}),
+    ),
+    (
+      "apply_folders",
+      json!({"documentId": "d", "workspaceId": "w", "elementId": "e", "elementType": "PARTSTUDIO", "create": [{"name": "Hardware", "itemIds": ["feature"]}]}),
+    ),
+    (
+      "download_export",
+      json!({"translationId": "t", "outputPath": directory.path().join("model.step")}),
+    ),
+  ];
+  for (index, (name, arguments)) in calls.into_iter().enumerate() {
+    let call = request(
+      4 + index as u32,
+      "tools/call",
+      json!({"name": name, "arguments": arguments}),
+    );
+    let result = pipe.call(call).await;
+    let message = result["content"][0]["text"].as_str().unwrap();
+    assert!(
+      message.contains("ONSHAPE_API_ENABLED=1"),
+      "{name}: {message}"
+    );
+  }
+  assert!(!directory.path().join("model.step").exists());
   drop(pipe);
   wait(&mut child).await;
 }
@@ -368,7 +406,7 @@ async fn benchmark_section() {
   tokio::spawn(async { axum::serve(listener, app).await.unwrap() });
 
   let directory = tempfile::tempdir().unwrap();
-  let (mut child, mut pipe) = Pipe::start(directory.path(), &base);
+  let (mut child, mut pipe) = Pipe::start(directory.path(), &base, true);
   check_info(&pipe.call(initialize()).await);
   pipe.send(initialized()).await;
   check_tools(&pipe.call(request(2, "tools/list", json!({}))).await);

@@ -26,7 +26,8 @@ This MCP server provides comprehensive programmatic access to Onshape's REST API
 
 - macOS or Linux
 - Rust 1.88 or newer, Cargo, CMake, and a C++ build toolchain
-- Onshape API keys
+- Chrome or Chromium, matching ChromeDriver, and Onshape sign-in for browser workflows
+- Onshape API keys for workflows that use REST
 
 ### Install from source
 
@@ -38,27 +39,32 @@ cargo install --locked --path rust
 
 Cargo installs `onshape-mcp` in `~/.cargo/bin` by default. To upgrade, check out the desired release tag, then rerun the install command. To build without installing, run `cargo build --locked --release --manifest-path rust/Cargo.toml` and use `rust/target/release/onshape-mcp`.
 
-Set `ONSHAPE_ACCESS_KEY` and `ONSHAPE_SECRET_KEY` in the server's environment or in a `.env` file in its working directory.
+The server makes zero API-key calls by default, including when keys are present. To enable REST workflows, set `ONSHAPE_API_ENABLED=1` along with both API keys in the server's environment or `.env` file. This permits key-authenticated calls from tools on that server.
 
 It reads these settings from the environment, or from a `.env` file in the folder it starts in:
 
 | Setting | Meaning |
 |---|---|
+| `ONSHAPE_API_ENABLED` | `1` to permit REST requests. Defaults to `0` |
 | `ONSHAPE_ACCESS_KEY`, `ONSHAPE_SECRET_KEY` | Onshape API keys |
 | `ONSHAPE_MCP_PATH` | Path for HTTP, `/mcp` by default. Anyone who knows it can use the server |
 | `ONSHAPE_MCP_ALLOWED_HOSTS` | Host names to accept besides localhost, separated by commas |
-| `ONSHAPE_EMAIL`, `ONSHAPE_PASSWORD` | Onshape sign-in, only for the folder tools. Put them in single quotes |
+| `ONSHAPE_EMAIL`, `ONSHAPE_PASSWORD` | Onshape sign-in for browser workflows. Put them in single quotes |
 | `CHROMEDRIVER`, `CHROME_BINARY` | Paths of ChromeDriver and Chrome, if they aren't found by themselves |
 | `ONSHAPE_BROWSER_PROFILE` | Folder that keeps the browser signed in, `~/.onshape-mcp-browser` by default |
 | `ONSHAPE_BROWSER_MAX_MB` | Most memory for the browser, RAM and swap together: 3500 by default, 3900 at most |
 
 HTTP has no sign-in of its own, and sessions close after 15 idle minutes.
 
-#### Folders
+#### Browser workflows
 
-Onshape's API can't make folders, so `get_folders` and `apply_folders` use Onshape's web page in a
-headless Chrome. They need Chrome or Chromium, a ChromeDriver of the same version, and the sign-in
-settings above.
+`find_part_studios` reads names and IDs from the Onshape tab bar when browser sign-in is configured. It uses REST when only the API is configured. It traverses tab folders through the tab strip and reports an error if it cannot verify a complete list. With REST disabled, `get_elements` uses the same traversal for all tabs or one type (Part Studio, Assembly, Variable Studio or Feature Studio). Data-type metadata uses REST.
+
+With REST disabled, `list_documents`, `search_documents`, `get_document` and `get_document_summary` read the lists of documents you own and documents shared with you. Search covers names only, and documents inside folders may be missing. Sorting by creation date, and details such as the owner and description, use REST.
+
+With REST disabled, `get_variables` can read names, expressions, and descriptions from a standalone Variable Studio table. The REST route covers other tab types and tables whose values the browser cannot verify. `get_features` and `get_feature_outline` can read the feature tree, folders, names, types, IDs, and visible states. The REST route adds feature parameters, references, and created geometry. `get_assembly_features` and `get_assembly_outline` read the visible instance and mate tree, with mate types, in browser mode. The REST route adds mate endpoints, hardware details, and group membership. `get_parts` reads part names and IDs when the browser can verify the complete Parts list. The REST route adds body type and state.
+
+`get_folders` and `apply_folders` use the Onshape page. `apply_folders` with `checkOnly` can preview changes in browser mode. Applying changes requires REST for save checks, verification, and rollback.
 
 - The browser signs in by itself, and again whenever Onshape ends the session. If a sign-in fails,
   it isn't tried again until the server restarts, so that the account can't get locked. It can't
@@ -89,7 +95,7 @@ If your old HTTP setup used `--sse` or `MCP_TRANSPORT=sse`, start the Rust serve
 
 ### Configuring with Claude Code
 
-In the project where you use Claude Code, provide the Onshape keys in Claude Code's environment or the project's `.env` file. Register the installed binary and check the connection.
+In the project where you use Claude Code, set the browser sign-in or explicitly enable REST in Claude Code's environment or the project's `.env` file. Register the installed binary and check the connection.
 
 ```bash
 claude mcp add --transport stdio onshape -- "$(command -v onshape-mcp)"

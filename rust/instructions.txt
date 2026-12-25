@@ -1,5 +1,7 @@
 Onshape CAD tools. Inputs and outputs are in inches and degrees unless they say otherwise.
 
+The server defaults to zero API-key calls. In this mode, use list_documents or search_documents to find a document and its workspace ID, get_elements for its tabs, get_feature_outline or get_assembly_outline for a tab's tree, get_parts for part IDs, get_variables to read a Variable Studio, and get_folders to inspect folders. apply_folders can preview changes with checkOnly. Applying changes needs API-backed verification. REST tools are available when the server operator enables the API.
+
 Inspecting an existing assembly:
 1. Start from its Onshape URL with inspect_assembly_occurrence. Use keywords from the user's question or browse the occurrence index. Ask only when choosing between plausible occurrences would change the answer.
 2. Follow the full occurrence path into inspect_assembly_occurrence or capture_occurrence_view. Keep the same URL and pass the returned assembly.state as assemblyState. Turn on includeFaces to find source face IDs for the selected occurrence.

@@ -30,7 +30,7 @@ The schemas are in `rust/tools.json`, and `rust/src/server.rs` serves them over 
 
 **Adding a tool**: add its schema to `rust/tools.json`, a handler in `rust/src/tools/`, and a branch in `call` in `rust/src/tools/mod.rs`. `tests/replay.rs` fails for a tool without cases, so write some by hand in `parity/cases/<tool>.json`, in the same format as the recorded ones. Handlers return errors as text rather than failing.
 
-**Folders** (`rust/src/browser/`, Rust only): Onshape's API can't make them, so these tools drive its web page through ChromeDriver. Everything that depends on the page is in `browser/folders.rs`, `browser/sign_in.rs` and the scripts next to them. In a Part Studio, Onshape also takes every feature between the first and last selected one.
+**Folders** (`rust/src/browser/`, Rust only): Onshape's API can't make them, so these tools drive its web page through ChromeDriver. Everything that depends on the page is in `rust/src/browser/`: `page.rs` has the shared clicking and typing, and the other files and scripts each cover one list or dialog. In a Part Studio, Onshape also takes every feature between the first and last selected one.
 
 **Units**: tool inputs and outputs are inches and degrees, while Onshape's transforms and geometry are in meters. Transforms are 16-element row-major matrices.
 

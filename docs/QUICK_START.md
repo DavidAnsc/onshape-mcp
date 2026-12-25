@@ -12,7 +12,7 @@ cd onshape-mcp
 cargo install --locked --path rust
 ```
 
-### 2. Get Onshape API Keys
+### 2. Get Onshape API Keys for REST workflows
 
 1. Go to [Onshape Developer Portal](https://dev-portal.onshape.com/)
 2. Sign in with your Onshape account
@@ -21,7 +21,7 @@ cargo install --locked --path rust
 
 ### 3. Configure Claude Code
 
-In the project where you use Claude Code, set the keys in Claude Code's environment or put them in that project's `.env` file. Add the server using the installed binary's absolute path.
+In the project where you use Claude Code, set `ONSHAPE_API_ENABLED=1` and both keys in Claude Code's environment or in the project's `.env` file if you want to use the REST tools below. For browser workflows, configure your Onshape sign-in and ChromeDriver as described in the [README](../README.md). Add the server using the installed binary's absolute path.
 
 ```bash
 claude mcp add --transport stdio onshape -- "$(command -v onshape-mcp)"
@@ -280,6 +280,7 @@ If you want to use the server directly without Claude Code:
 
 1. Create `.env` file:
 ```bash
+ONSHAPE_API_ENABLED=1
 ONSHAPE_ACCESS_KEY=your_access_key
 ONSHAPE_SECRET_KEY=your_secret_key
 ```

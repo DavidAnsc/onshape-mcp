@@ -10,6 +10,7 @@ use rmcp::model::{
 };
 use rmcp::service::{RequestContext, RoleServer};
 
+use crate::api::client::track_usage;
 use crate::tools::{self, Context};
 use crate::validate;
 
@@ -38,12 +39,17 @@ impl Server {
     let empty = tools::Args::new();
     let arguments = arguments.unwrap_or(&empty);
     let failed = |text: String| CallToolResult::error(vec![ContentBlock::text(text)]);
-    if let Some(tool) = self.tools.iter().find(|tool| tool.name == name)
-      && let Err(problem) = validate::check(arguments, &tool.input_schema)
-    {
-      return failed(format!("Input validation error: {problem}"));
+    if let Some(tool) = self.tools.iter().find(|tool| tool.name == name) {
+      if let Err(problem) = validate::check(arguments, &tool.input_schema) {
+        return failed(format!("Input validation error: {problem}"));
+      }
+      if !tools::has_browser_route(name, arguments)
+        && let Err(error) = self.context.client.require_api()
+      {
+        return failed(error.to_string());
+      }
     }
-    match tools::call(&self.context, name, arguments).await {
+    match track_usage(name, tools::call(&self.context, name, arguments)).await {
       Ok(content) => CallToolResult::success(content),
       Err(error) => failed(error.to_string()),
     }

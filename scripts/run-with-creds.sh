@@ -3,6 +3,7 @@
 # start-up, for editor/IDE integrations where environment variables are awkward
 # to set. Expects the decrypted plaintext to look like:
 #
+#   ONSHAPE_API_ENABLED=1
 #   ONSHAPE_ACCESS_KEY=xxxxxxxx
 #   ONSHAPE_SECRET_KEY=yyyyyyyy
 #

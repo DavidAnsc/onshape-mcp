@@ -23,8 +23,13 @@ const MAX_FOLDERS: usize = 20;
 const SAVE_CHECKS: usize = 10;
 
 /// Open the tab, and make sure that it is what the request says.
-async fn open<'a>(context: &'a Context, args: &Args) -> Result<(Job<'a>, Tree)> {
-  let job = context.browser.open(ids(args)?).await?;
+async fn open<'a>(context: &'a Context, args: &Args, edit: bool) -> Result<(Job<'a>, Tree)> {
+  let target = ids(args)?;
+  let job = if edit {
+    context.browser.open(target).await?
+  } else {
+    context.browser.open_tree(target).await?
+  };
   let read = async {
     let assembly = job.is_assembly().await?;
     if assembly != (args.text("elementType") == "ASSEMBLY") {
@@ -55,7 +60,7 @@ fn show(node: &Node, depth: usize) -> Vec<String> {
 }
 
 pub async fn list(context: &Context, args: &Args) -> Result<String> {
-  let (job, tree) = open(context, args).await?;
+  let (job, tree) = open(context, args, false).await?;
   let folders: Vec<&Node> = tree.0.iter().filter(|n| n.members.is_some()).collect();
   let loose = tree.0.len() - folders.len();
   let mut lines = vec![match folders.len() {
@@ -166,10 +171,14 @@ struct Changer<'a> {
 pub async fn apply(context: &Context, args: &Args) -> Result<String> {
   let request = read_request(args)?;
   let ids = ids(args)?;
-  let (mut job, tree) = open(context, args).await?;
+  let check_only = truthy(args.at("checkOnly"));
+  if !check_only {
+    context.client.require_api()?;
+  }
+  let (mut job, tree) = open(context, args, !check_only).await?;
   let plan = tree.plan(&request)?;
   let steps: Vec<Step> = plan.iter().map(|(step, _)| step.clone()).collect();
-  if truthy(args.at("checkOnly")) {
+  if check_only {
     let mut lines = vec![format!(
       "Checked {} step(s). Nothing was changed. The steps would be:",
       steps.len()
