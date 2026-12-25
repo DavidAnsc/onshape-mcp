@@ -224,8 +224,8 @@ mod tests {
 
   #[test]
   fn stops_what_uses_too_much() {
-    // "tail" has to remember everything until its input ends.
-    let script = "(head -c 30000000 /dev/zero; sleep 30) | tail";
+    // Hold incompressible bytes in tail until the input closes.
+    let script = "(head -c 30000000 /dev/urandom; sleep 30) | tail -c 30000000";
     let start = |max_mb| {
       let shell = std::process::Command::new("sh")
         .args(["-c", script])
@@ -237,11 +237,11 @@ mod tests {
       (shell, watch)
     };
     let (mut small, watch) = start(1000);
-    assert!(!watch.exceeded());
-    assert!((25..500).contains(&watch.peak()), "{} MB", watch.peak());
     watch.end();
     kill(watch.root);
     small.wait().unwrap();
+    assert!(!watch.exceeded());
+    assert!((25..500).contains(&watch.peak()), "{} MB", watch.peak());
 
     let (mut large, watch) = start(15);
     assert!(watch.exceeded());

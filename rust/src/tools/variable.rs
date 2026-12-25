@@ -21,9 +21,14 @@ pub async fn create_studio(context: &Context, args: &Args) -> Result<String> {
 }
 
 pub async fn get(context: &Context, args: &Args) -> Result<String> {
-  let manager = VariableManager(&context.client);
+  let ids = ids(args)?;
+  let variables = if context.client.api_enabled() {
+    VariableManager(&context.client).get_variables(ids).await?
+  } else {
+    context.browser.variables(ids).await?
+  };
   let mut lines = Vec::new();
-  for variable in manager.get_variables(ids(args)?).await? {
+  for variable in variables {
     let mut line = format!(
       "- {} = {}",
       pyfmt::str(variable.need("name")?),

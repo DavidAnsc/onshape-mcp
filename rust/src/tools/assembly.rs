@@ -2,6 +2,7 @@
 
 use serde_json::Value;
 
+use super::organize::browser_outline;
 use super::reasons::{assembly_reasons, is_problem};
 use super::{Args, Context, ids};
 use crate::analysis::METERS_TO_INCHES;
@@ -180,6 +181,9 @@ pub async fn align(context: &Context, args: &Args) -> Result<String> {
 
 pub async fn get_features(context: &Context, args: &Args) -> Result<String> {
   let ids = ids(args)?;
+  if !context.client.api_enabled() {
+    return browser_outline(context, ids, "assembly").await;
+  }
   let result = AssemblyManager(&context.client)
     .get_features(ids, None)
     .await?;

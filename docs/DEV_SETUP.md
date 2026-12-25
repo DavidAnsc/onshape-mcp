@@ -8,7 +8,7 @@ cargo run --locked --manifest-path rust/Cargo.toml
 cargo run --locked --manifest-path rust/Cargo.toml -- --http --port 3000
 ```
 
-The first run command uses stdio. The second serves Streamable HTTP at `http://127.0.0.1:3000/mcp`. Set `ONSHAPE_ACCESS_KEY` and `ONSHAPE_SECRET_KEY` in the environment or put them in a `.env` file in the working directory. Use `ONSHAPE_LOG=debug` to enable debug output on stderr.
+The first run command uses stdio. The second serves Streamable HTTP at `http://127.0.0.1:3000/mcp`. To use REST, set `ONSHAPE_API_ENABLED=1`, `ONSHAPE_ACCESS_KEY`, and `ONSHAPE_SECRET_KEY` in the environment or in a `.env` file in the working directory. Use `ONSHAPE_LOG=debug` to log API request totals per tool to stderr.
 
 For an editor client, set its stdio command to the built binary's absolute path. Set a breakpoint by pointing a Rust-capable debugger to `rust/target/debug/onshape-mcp` and setting its working directory to the repository root.
 
@@ -17,6 +17,7 @@ For an editor client, set its stdio command to the built binary's absolute path.
 To launch the server using a GPG-encrypted environment file, run `scripts/run-with-creds.sh` or set it as the client's stdio command. The launcher reads these assignments from `~/.credentials/onshape.env.asc`.
 
 ```sh
+ONSHAPE_API_ENABLED=1
 ONSHAPE_ACCESS_KEY=your_access_key
 ONSHAPE_SECRET_KEY=your_secret_key
 ```

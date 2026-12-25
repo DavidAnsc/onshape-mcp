@@ -2,9 +2,17 @@
 //!
 //! It only runs while it is needed, for one job at a time, and never uses more memory than allowed.
 
+mod documents;
 pub mod folders;
 mod memory;
+mod page;
+mod parts;
 mod sign_in;
+mod tabs;
+mod variables;
+
+pub use documents::ListedDocument;
+pub(crate) use tabs::tab_icon;
 
 use std::fs::Permissions;
 use std::os::unix::fs::PermissionsExt;
@@ -92,6 +100,26 @@ impl Page {
   }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum View {
+  FeatureTree,
+  EditableFeatureTree,
+  TabStrip,
+  VariableStudio,
+  Documents,
+}
+
+impl View {
+  fn ready(self) -> &'static str {
+    match self {
+      Self::FeatureTree | Self::EditableFeatureTree => folders::STATE,
+      Self::TabStrip => tabs::STATE,
+      Self::VariableStudio => variables::STATE,
+      Self::Documents => documents::STATE,
+    }
+  }
+}
+
 pub struct Browser {
   settings: Option<Settings>,
   page: Mutex<Option<Page>>,
@@ -111,22 +139,58 @@ impl Browser {
     }
   }
 
+  pub(crate) fn is_configured(&self) -> bool {
+    self.settings.is_some()
+  }
+
   /// Open a tab, once whoever is using the browser is done.
   pub async fn open(self: &Arc<Self>, (did, wid, eid): Ids<'_>) -> Result<Job<'_>> {
-    let settings = self.settings.as_ref().ok_or_else(|| {
-      failed(
-        "folders need the browser, which has to sign in to Onshape. Set ONSHAPE_EMAIL and \
-         ONSHAPE_PASSWORD in the server's .env file, and restart the server",
-      )
-    })?;
-    if ![did, wid, eid]
-      .iter()
+    self
+      .open_document(did, wid, Some(eid), View::EditableFeatureTree)
+      .await
+  }
+
+  pub(crate) async fn open_tree(self: &Arc<Self>, (did, wid, eid): Ids<'_>) -> Result<Job<'_>> {
+    self
+      .open_document(did, wid, Some(eid), View::FeatureTree)
+      .await
+  }
+
+  async fn open_document(
+    self: &Arc<Self>,
+    did: &str,
+    wid: &str,
+    eid: Option<&str>,
+    view: View,
+  ) -> Result<Job<'_>> {
+    if ![did, wid]
+      .into_iter()
+      .chain(eid)
       .all(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric()))
     {
       return Err(Error::value(
         "the document, workspace or element ID is wrong",
       ));
     }
+    let mut tab = format!("{SITE}/documents/{did}/w/{wid}");
+    if let Some(eid) = eid {
+      tab.push_str("/e/");
+      tab.push_str(eid);
+    }
+    self.open_page(tab, view).await
+  }
+
+  async fn open_page(self: &Arc<Self>, tab: String, view: View) -> Result<Job<'_>> {
+    let settings = self.settings.as_ref().ok_or_else(|| {
+      let reason = if matches!(view, View::FeatureTree | View::EditableFeatureTree) {
+        "folders need the browser, which has to sign in to Onshape."
+      } else {
+        "this tool needs the Onshape browser."
+      };
+      failed(format!(
+        "{reason} Set ONSHAPE_EMAIL and ONSHAPE_PASSWORD in the server's .env file, and restart the server"
+      ))
+    })?;
     let page = self.page.lock().await;
     if page.is_none() {
       tokio::spawn(self.clone().close_when_idle());
@@ -135,7 +199,8 @@ impl Browser {
       browser: self,
       settings,
       page,
-      tab: format!("{SITE}/documents/{did}/w/{wid}/e/{eid}"),
+      tab,
+      view,
       peak: 0,
     };
     let result = job.show().await;
@@ -183,6 +248,7 @@ pub struct Job<'a> {
   settings: &'a Settings,
   page: MutexGuard<'a, Option<Page>>,
   tab: String,
+  view: View,
   peak: u64, // of the browsers that this job already closed
 }
 
@@ -257,7 +323,17 @@ impl Job<'_> {
       // Every tab gets a browser of its own, so that the last model can't stay in memory.
       let usable = page.tab == self.tab && !large;
       // It may have crashed since.
-      if !usable || self.run("return 1", vec![]).await.is_err() {
+      let read_only = self.view != View::EditableFeatureTree;
+      let test = if read_only {
+        self.view.ready()
+      } else {
+        "return 1"
+      };
+      if usable && let Ok(state) = self.run(test, vec![]).await {
+        if read_only && state == "list" {
+          return Ok(());
+        }
+      } else {
         // What the last tab needed doesn't count for this job.
         let peak = self.peak;
         self.close().await;
@@ -269,7 +345,7 @@ impl Job<'_> {
       *self.page = Some(page);
     }
     self.load().await?;
-    if self.page()?.signed_in {
+    if self.view != View::EditableFeatureTree || self.page()?.signed_in {
       return Ok(());
     }
     // Anyone can see a public document, but not change it.
@@ -289,10 +365,11 @@ impl Job<'_> {
 
   /// Go to the tab, and wait for its list. Signs in if Onshape asks for it.
   async fn load(&self) -> Result<()> {
+    let ready = self.view.ready();
     for attempt in 0..2 {
       let driver = self.driver()?;
       driver.goto(self.tab.as_str()).await.map_err(from_driver)?;
-      let state = self.wait(folders::STATE, vec![], PAGE_TIMEOUT).await?;
+      let state = self.wait(ready, vec![], PAGE_TIMEOUT).await?;
       match state.as_ref().and_then(Value::as_str) {
         Some("list") => return Ok(()),
         Some("sign in") if attempt == 0 => sign_in::sign_in(self).await?,

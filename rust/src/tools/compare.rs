@@ -43,6 +43,19 @@ pub async fn compare(context: &Context, args: &Args) -> Result<String> {
   let ids = ids(args)?;
   let assemblies = AssemblyManager(&context.client);
   let params = [("includeNonSolids", "true".to_string())];
+  if after == Some(before) {
+    let (definition, features) = tokio::join!(
+      assemblies.get_assembly_definition(ids, &params, Some(before)),
+      assemblies.get_features(ids, Some(before)),
+    );
+    let (definition, features) = (definition?, features?);
+    return Ok(compare_assemblies(
+      &definition,
+      &definition,
+      &features,
+      &features,
+    ));
+  }
   let (old, new, old_features, new_features) = tokio::join!(
     assemblies.get_assembly_definition(ids, &params, Some(before)),
     assemblies.get_assembly_definition(ids, &params, after),

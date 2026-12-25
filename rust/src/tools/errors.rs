@@ -7,8 +7,15 @@ pub fn is_rate_limited(error: &Error) -> bool {
   error.status() == Some(429)
 }
 
+pub fn is_quota_exhausted(error: &Error) -> bool {
+  error.status() == Some(402)
+}
+
 /// Say what went wrong, including when requests are accepted again if that is known.
 pub fn describe_error(error: &Error) -> String {
+  if is_quota_exhausted(error) {
+    return "Onshape's annual API quota is exhausted (HTTP 402)".into();
+  }
   let Error::Http {
     status,
     body,
@@ -35,6 +42,7 @@ pub fn describe_error(error: &Error) -> String {
 /// Say what went wrong, without treating the request limit differently.
 pub fn describe_plainly(error: &Error) -> String {
   match error {
+    error if is_quota_exhausted(error) => describe_error(error),
     Error::Http { status, body, .. } => {
       format!("API returned {status}: {}", shorten(body, 300))
     }
