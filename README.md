@@ -71,12 +71,13 @@ With REST disabled, `export_part_studio` and `export_assembly` use the page's ex
 With REST disabled, these tools export the tab as glTF and work on that file: `get_assembly`, `get_assembly_positions`, `check_assembly_interference`, `check_hole_fit`, `compare_assembly`, `inspect_assembly_occurrence`, `measure_occurrence_faces` and the `capture_*` tools. The differences from REST are:
 
 - Every call exports again, which can take over a minute for a large assembly. The occurrence tools reuse the last export if they get its `assembly.state` as `assemblyState`.
+- Onshape limits how many exports you can make in a short time. After too many, it hides **Export…** from the menus for a while. These tools, the export tools and changes to assemblies then fail until it is back. Changing an assembly takes two or three exports.
 - Sizes and gaps come from a fine mesh. Planes and cylinders are recognized in it, so their measurements are close to exact.
 - `compare_assembly` can only compare states that this server exported. Call it without `before` first to get one.
 - Face IDs from `inspect_assembly_occurrence` only work in the occurrence tools, with the same state. Mates aren't included.
 - Named views, versions, configurations and `get_face_coordinate_system` need REST.
 
-`get_folders` and `apply_folders` use the Onshape page. `apply_folders` with `checkOnly` can preview changes in browser mode. Applying changes requires REST for save checks, verification, and rollback.
+`get_folders` and `apply_folders` always use the Onshape page. With REST disabled, `apply_folders` also checks and undoes its changes there.
 
 - The browser signs in by itself, and again whenever Onshape ends the session. If a sign-in fails,
   it isn't tried again until the server restarts, so that the account can't get locked. It can't
@@ -94,9 +95,19 @@ With REST disabled, the sketch and feature tools add steps with the custom featu
 - Steps remember edges and parts by the feature that made them, their direction and their place among similar ones. They follow changed dimensions. If the number of similar edges changes, the step shows an error instead of picking another edge.
 - `edit_feature` only works on these steps. Their values are named like the arguments of the tool that made them, and can use variables, such as `#width / 2`. It says which later features broke, but doesn't undo the change.
 
+With REST disabled, the tools that create documents, tabs, versions and variables, and those that rename, delete, group, insert, move and mate, also work through the page. The differences from REST are:
+
+- Tools that delete, group or change several things at once check the list, the parts' positions or the model's shape afterwards. If something else broke or moved, they undo the change with Onshape's Undo and check that too. A checked change to an assembly takes 30 seconds to 2 minutes.
+- The page doesn't show what each mate holds. `checkOnly` can't warn about conflicts or parts that would come loose, and `delete_feature` can't list what uses a feature beforehand.
+- A mate adds its two mate connectors as "MCP step" features to the Part Studios that the parts come from, so every instance of those parts has them. The Part Studio must be in the same workspace. The same goes for `create_mate_connector`.
+- `transform_instance`, `set_instance_position` and `align_instance_to_face` move a part with a temporary mate, which they delete afterwards. Parts that are mated or grouped to it move along, and are listed.
+- `insert_hardware` copies and pastes the fastener, moves each copy into its hole, and groups it with the part.
+- `create_document` makes a document with your plan's default visibility. `create_version` can't return the version's ID.
+- `get_mass_properties`, `get_face_coordinate_system`, `eval_featurescript` and `edit_feature` in assemblies need REST.
+
 #### Custom features
 
-The measuring tools open the custom feature "MCP probe", read what its preview prints, and cancel it, so nothing is added to your model. The modeling tools add "MCP step". Both need permission to edit the document, and the rollback bar at the end of the feature list. To install them with the account that the server signs in with:
+The measuring tools open the custom feature "MCP probe", read what its preview prints, and cancel it, so nothing is added to your model. The modeling tools and mates add "MCP step". Both need permission to edit the document, and the rollback bar at the end of the feature list. To install them with the account that the server signs in with:
 
 1. In a new Onshape document, create a Feature Studio. Replace its contents with [`mcp_tools.fs`](rust/src/browser/scripts/mcp_tools.fs) and click **Commit**.
 2. Create a version of that document.

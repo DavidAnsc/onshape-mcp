@@ -4,7 +4,8 @@ use serde_json::{Value, json};
 
 use self::Kind::*;
 use super::{Args, Context, ids, text_or, texts};
-use crate::browser::Field;
+use crate::api::Ids;
+use crate::browser::{Added, Field};
 use crate::error::{Error, Result};
 use crate::json::Json;
 use crate::pyfmt;
@@ -83,6 +84,17 @@ fn shape(kind: &str) -> (&'static str, Shape) {
     "chamfer" => (
       "Chamfer",
       &[("edgeIds", Entities, ""), ("distance", Length, "")],
+    ),
+    "mate_connector" => (
+      "Mate connector",
+      &[
+        ("faceIds", Entities, ""),
+        ("flipPrimary", Flag, "false"),
+        ("secondaryAxisType", Text, "PLUS_X"),
+        ("offsetX", Length, "0"),
+        ("offsetY", Length, "0"),
+        ("offsetZ", Length, "0"),
+      ],
     ),
     "linear_pattern" => (
       "Linear pattern",
@@ -186,6 +198,12 @@ fn with_note(text: String, note: &str) -> String {
   format!("{text}\nOnshape's note: {note}")
 }
 
+/// Add a mate connector to a part in its Part Studio.
+pub async fn add_connector(context: &Context, ids: Ids<'_>, args: &Args) -> Result<Added> {
+  let fields = request("mate_connector", args)?;
+  context.browser.add_step(ids, fields, &[]).await
+}
+
 /// Run a tool that makes a feature.
 pub async fn create(context: &Context, tool: &str, args: &Args) -> Result<String> {
   let kind = tool.trim_start_matches("create_");
@@ -205,7 +223,10 @@ pub async fn create(context: &Context, tool: &str, args: &Args) -> Result<String
 /// The new expression for a value that was `old`.
 fn replace(key: &str, old: &str, new: &Value) -> Result<String> {
   let wrong = |wanted: &str| Err(Error::value(format!("{key} needs {wanted}")));
-  if matches!(key, "tool" | "edgeIds" | "toolBodyIds" | "targetBodyIds") {
+  if matches!(
+    key,
+    "tool" | "edgeIds" | "faceIds" | "toolBodyIds" | "targetBodyIds"
+  ) {
     return Err(Error::value(format!(
       "{key} can't be edited. Create a new feature for that"
     )));

@@ -6,6 +6,7 @@ mod batch;
 mod compare;
 mod delete;
 mod document;
+mod edit;
 pub mod errors;
 mod explain;
 mod export;
@@ -22,6 +23,7 @@ mod model;
 mod organize;
 mod parts;
 mod partstudio;
+mod place;
 mod reasons;
 mod rename;
 mod section;
@@ -43,7 +45,7 @@ use crate::api::Ids;
 use crate::api::client::OnshapeClient;
 use crate::browser::{Browser, ExportedFile};
 use crate::error::{Error, Result};
-use crate::json::{Json, truthy};
+use crate::json::Json;
 
 pub type Args = Map<String, Value>;
 pub type Content = Vec<ContentBlock>;
@@ -187,6 +189,31 @@ pub fn has_browser_route(name: &str, arguments: &Args) -> bool {
     | "create_linear_pattern"
     | "create_circular_pattern"
     | "create_boolean"
+    | "create_document"
+    | "create_part_studio"
+    | "create_assembly"
+    | "create_variable_studio"
+    | "set_variable"
+    | "create_version"
+    | "rename_item"
+    | "rename_features"
+    | "apply_renames"
+    | "delete_feature"
+    | "delete_features"
+    | "create_group"
+    | "update_group"
+    | "apply_assembly_changes"
+    | "apply_folders"
+    | "add_assembly_instance"
+    | "transform_instance"
+    | "set_instance_position"
+    | "align_instance_to_face"
+    | "create_mate_connector"
+    | "create_fastened_mate"
+    | "create_revolute_mate"
+    | "create_slider_mate"
+    | "create_cylindrical_mate"
+    | "insert_hardware"
     | "get_elements" => true,
     "edit_feature" => arguments.text("elementType") != "ASSEMBLY",
     // The page doesn't say where the section of a named view is.
@@ -196,7 +223,6 @@ pub fn has_browser_route(name: &str, arguments: &Args) -> bool {
       .starts_with(export::BROWSER_ID),
     // The page doesn't show when a document was created.
     "list_documents" => arguments.text("sortBy") != "createdAt",
-    "apply_folders" => truthy(arguments.at("checkOnly")),
     _ => false,
   }
 }

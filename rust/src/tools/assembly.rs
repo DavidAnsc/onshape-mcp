@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use super::organize::browser_outline;
 use super::reasons::{assembly_reasons, is_problem};
-use super::{Args, Context, ids, model};
+use super::{Args, Context, ids, model, place};
 use crate::analysis::METERS_TO_INCHES;
 use crate::analysis::assembly_parts::{PlacedPart, matrix, placed_parts};
 use crate::analysis::face_cs::{FaceCoordinateSystem, extract_mc_coordinate_system};
@@ -26,6 +26,13 @@ pub async fn create(context: &Context, args: &Args) -> Result<String> {
     args.need_text("documentId")?,
     args.need_text("workspaceId")?,
   );
+  if !context.client.api_enabled() {
+    let id = context
+      .browser
+      .create_tab(did, wid, "assembly", name)
+      .await?;
+    return Ok(format!("Created Assembly '{name}'\nElement ID: {id}"));
+  }
   let manager = AssemblyManager(&context.client);
   let result = manager.create_assembly(did, wid, name).await?;
   Ok(format!(
@@ -76,6 +83,9 @@ pub async fn get(context: &Context, args: &Args) -> Result<String> {
 }
 
 pub async fn add_instance(context: &Context, args: &Args) -> Result<String> {
+  if !context.client.api_enabled() {
+    return place::add_instance(context, args).await;
+  }
   let result = AssemblyManager(&context.client)
     .add_instance(
       ids(args)?,
@@ -100,10 +110,14 @@ pub async fn transform(context: &Context, args: &Args) -> Result<String> {
     })
   };
   let transform = transform_matrix(numbers("translate"), numbers("rotate"));
+  let text = format!("Transformed instance {id}.");
+  if !context.client.api_enabled() {
+    return place::transform(context, args, &transform, true, text).await;
+  }
   AssemblyManager(&context.client)
     .transform_occurrence(ids(args)?, id, &transform, true)
     .await?;
-  Ok(format!("Transformed instance {id}."))
+  Ok(text)
 }
 
 pub async fn get_positions(context: &Context, args: &Args) -> Result<String> {
@@ -136,13 +150,16 @@ pub async fn set_position(context: &Context, args: &Args) -> Result<String> {
   for (value, key) in position.iter_mut().zip(["x", "y", "z"]) {
     *value = args.need(key)?.as_f64().unwrap_or(0.0);
   }
-  AssemblyManager(&context.client)
-    .transform_occurrence(ids(args)?, id, &absolute_position(position), false)
-    .await?;
+  let transform = absolute_position(position);
   let [x, y, z] = position;
-  Ok(format!(
-    "Set instance {id} to absolute position: X={x:.3}\", Y={y:.3}\", Z={z:.3}\""
-  ))
+  let text = format!("Set instance {id} to absolute position: X={x:.3}\", Y={y:.3}\", Z={z:.3}\"");
+  if !context.client.api_enabled() {
+    return place::transform(context, args, &transform, false, text).await;
+  }
+  AssemblyManager(&context.client)
+    .transform_occurrence(ids(args)?, id, &transform, false)
+    .await?;
+  Ok(text)
 }
 
 pub async fn align(context: &Context, args: &Args) -> Result<String> {
@@ -153,6 +170,9 @@ pub async fn align(context: &Context, args: &Args) -> Result<String> {
   );
   let face = args.need_text("face")?.to_lowercase();
   let face = face.trim();
+  if !context.client.api_enabled() {
+    return place::align(context, args, face).await;
+  }
   let assemblies = AssemblyManager(&context.client);
   let definition = assemblies.get_assembly_definition(ids, &[], None).await?;
   let root = definition.at("rootAssembly");

@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 
+use super::edit::{Changes, Edit};
 use super::errors::describe_error;
 use super::reasons::is_problem;
 use super::{Args, Context, ids, texts};
@@ -14,6 +15,7 @@ use crate::analysis::connections::{
   connected_instances, feature_name, group_warnings, instances_by_id, lost_connections, overlaps,
   related_features,
 };
+use crate::analysis::folders::{Kind, Tree};
 use crate::analysis::{Names, bullets, unique};
 use crate::api::Ids;
 use crate::api::assemblies::AssemblyManager;
@@ -26,7 +28,7 @@ const MAX_CHANGES: usize = 40;
 const ACTIONS: [&str; 3] = ["delete", "suppress", "unsuppress"];
 
 /// Instance IDs by what happens to them.
-type Changes = IndexMap<&'static str, Vec<String>>;
+type InstanceChanges = IndexMap<&'static str, Vec<String>>;
 
 /// One request that changes the assembly.
 #[derive(Clone, Default)]
@@ -34,7 +36,7 @@ pub struct Step {
   pub description: String,
   pub instance_ids: Vec<String>, // for a new group
   pub target: String,            // a feature to delete, or the name of a new group
-  pub changes: Changes,          // to instances
+  pub changes: InstanceChanges,  // to instances
 }
 
 /// Onshape accepted a request, but the result isn't what was asked for.
@@ -47,7 +49,7 @@ pub fn is_unanswered(error: &Error) -> bool {
   error.status().is_none_or(|status| status >= 500)
 }
 
-fn describe_problems(difference: AssemblyDifference) -> Vec<String> {
+pub fn describe_problems(difference: AssemblyDifference) -> Vec<String> {
   let mut problems = difference.moved;
   let gone = difference.removed.iter();
   problems.extend(gone.map(|name| format!("{name}: part disappeared")));
@@ -58,7 +60,7 @@ fn describe_problems(difference: AssemblyDifference) -> Vec<String> {
 }
 
 /// Leave out what some top-level instances place.
-fn without(mut definition: Value, instance_ids: &HashSet<&String>) -> Value {
+pub fn without(mut definition: Value, instance_ids: &HashSet<&String>) -> Value {
   let occurrences = definition
     .pointer_mut("/rootAssembly/occurrences")
     .and_then(Value::as_array_mut);
@@ -104,7 +106,7 @@ pub struct Batch<'a> {
   pub start: String,          // state before any change
   pub before: (Value, Value), // definition and features at the start
   pub states: Vec<String>,    // state after each change
-  pub changes: Changes,
+  pub changes: InstanceChanges,
   pub unanswered: bool, // whether Onshape may have made a change we don't know of
   deleted: HashSet<String>,
 }
@@ -119,13 +121,40 @@ impl<'a> Batch<'a> {
       start,
       before: Default::default(),
       states: Vec::new(),
-      changes: Changes::new(),
+      changes: InstanceChanges::new(),
       unanswered: false,
       deleted: HashSet::new(),
     };
     batch.before = batch.read(&batch.start).await?;
     batch.before.0.need("rootAssembly")?;
     Ok(batch)
+  }
+
+  /// Only knows what the assembly's list in the page shows.
+  fn from_page(context: &'a Context, ids: Ids<'a>, tree: &Tree) -> Self {
+    let nodes = tree.all().into_iter().map(|(node, _)| node);
+    let instances = nodes.filter(|node| node.kind == Kind::Instance && node.members.is_none());
+    let instances = instances
+      .map(|node| json!({"id": node.id, "name": node.name, "suppressed": node.suppressed}));
+    let definition = json!({"rootAssembly": {"instances": instances.collect::<Vec<_>>()}});
+    let mates = Tree(
+      tree
+        .0
+        .iter()
+        .filter(|node| node.kind == Kind::Mate)
+        .cloned()
+        .collect(),
+    );
+    Self {
+      context,
+      ids,
+      start: String::new(),
+      before: (definition, mates.feature_list()),
+      states: Vec::new(),
+      changes: InstanceChanges::new(),
+      unanswered: false,
+      deleted: HashSet::new(),
+    }
   }
 
   /// Get the definition and features at a state.
@@ -350,7 +379,7 @@ impl<'a> Batch<'a> {
 
     let name_of = |id: &str| instances[id].shown("name", "None");
     let is_suppressed = |id: &str| truthy(instances[id].at("suppressed"));
-    let mut changes = Changes::new();
+    let mut changes = InstanceChanges::new();
     let mut seen: HashSet<String> = HashSet::new();
     for action in ACTIONS {
       let ids = unique(&texts(args, &format!("{action}InstanceIds")));
@@ -563,7 +592,101 @@ impl<'a> Batch<'a> {
   }
 }
 
+async fn apply_in_browser(context: &Context, args: &Args) -> Result<String> {
+  let ids = ids(args)?;
+  let mut edit = Edit::open(context, ids, "assembly").await?;
+  let check_only = truthy(args.at("checkOnly"));
+  if !check_only {
+    edit.record().await?;
+  }
+  let mut batch = Batch::from_page(context, ids, &edit.tree);
+  let steps = batch.plan(args)?;
+  if check_only {
+    let mut lines = vec![format!(
+      "Checked {} change(s). Nothing was changed. The changes would be:",
+      steps.len()
+    )];
+    lines.extend(steps.iter().map(|step| format!("- {}", step.description)));
+    lines.push(
+      "The page doesn't say what each mate holds, so it can't warn about conflicts or about parts \
+       that would come loose."
+        .into(),
+    );
+    return Ok(lines.join("\n"));
+  }
+  let mut current = &steps[0];
+  let result = async {
+    for step in &steps {
+      current = step;
+      apply_step(&edit, step).await?;
+    }
+    let now = edit.export().await?;
+    let changed: HashSet<&String> = batch.changes.values().flatten().collect();
+    // Mates of suppressed instances stop working, as asked for.
+    let paused = !batch.changes("suppress").is_empty();
+    let mates = edit.tree.all().into_iter().map(|(node, _)| node.id.clone());
+    let paused = if paused {
+      mates.collect()
+    } else {
+      HashSet::new()
+    };
+    edit.compare(&now, &changed, &paused)
+  };
+  let result: Result<Changes> = result.await;
+  let mut lines;
+  match result.map(Changes::all) {
+    Err(error) => {
+      let problem = describe_error(&edit.job.explain(error));
+      lines = edit.undo().await;
+      lines.push(format!("\nFailed at: {}: {problem}", current.description));
+    }
+    Ok(problems) if !problems.is_empty() => {
+      lines = edit.undo().await;
+      lines.extend(bullets("What went wrong", problems));
+    }
+    Ok(_) => {
+      lines = vec![format!(
+        "Applied all {} change(s). No other part moved{}.",
+        steps.len(),
+        if batch.changes("suppress").is_empty() {
+          " and no other mate broke"
+        } else {
+          ". Mates weren't checked, because those of suppressed parts always show errors"
+        }
+      )];
+      lines.extend(steps.iter().map(|step| format!("- {}", step.description)));
+      lines.push(format!(
+        "\nState ID before the changes, for compare_assembly: {}",
+        edit.model()?.state
+      ));
+    }
+  }
+  Ok(lines.join("\n"))
+}
+
+async fn apply_step(edit: &Edit<'_>, step: &Step) -> Result<()> {
+  for (action, ids) in &step.changes {
+    match *action {
+      "delete" => edit.job.delete(ids).await?,
+      action => edit.job.suppress(ids, action == "suppress").await?,
+    };
+  }
+  if !step.instance_ids.is_empty() {
+    let group = edit.job.create_group(&step.target, &step.instance_ids);
+    if group.await?.broken {
+      return Err(step_failed("Onshape gives the group an error"));
+    }
+  } else if step.changes.is_empty() {
+    let target = [step.target.clone()];
+    edit.job.delete(&target).await?;
+  }
+  Ok(())
+}
+
 pub async fn apply(context: &Context, args: &Args) -> Result<String> {
+  if !context.client.api_enabled() {
+    return apply_in_browser(context, args).await;
+  }
   let mut batch = Batch::start(context, ids(args)?).await?;
   batch.run(args).await
 }

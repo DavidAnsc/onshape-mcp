@@ -232,6 +232,21 @@ impl Tree {
     self.shape() == other.shape()
   }
 
+  /// Whether two trees have the same rows, in the same places and with the same names and states.
+  pub fn same(&self, other: &Self) -> bool {
+    let rows = |tree: &Self| -> Vec<_> {
+      let all = tree.all().into_iter();
+      all
+        .map(|(node, folder)| {
+          let folder = folder.map(|folder| folder.id.clone());
+          let states = (node.suppressed, node.broken);
+          (node.id.clone(), node.name.clone(), states, folder)
+        })
+        .collect()
+    };
+    rows(self) == rows(other)
+  }
+
   /// The folders and their members' names in one line.
   pub fn summary(&self) -> String {
     let folders = self.folders().into_iter().map(|folder| {
@@ -514,6 +529,26 @@ mod tests {
     let tree = Tree::parse(&json!([row("i", "instance", 0, false), mate]));
     let details: Vec<&str> = tree.0.iter().map(|node| node.detail.as_str()).collect();
     assert_eq!(details, ["", "fastened"]);
+  }
+
+  #[test]
+  fn notices_every_visible_difference() {
+    let base = json!([row("F", "feature", 0, true), row("a", "feature", 19, false)]);
+    let changed = |key: &str, value: Value| {
+      let mut rows = base.clone();
+      rows[1][key] = value;
+      Tree::parse(&rows).same(&Tree::parse(&base))
+    };
+    assert!(changed("id", json!("a")));
+    for (key, value) in [
+      ("id", json!("b")),
+      ("name", json!("b")),
+      ("suppressed", json!(true)),
+      ("broken", json!(true)),
+      ("depth", json!(0)),
+    ] {
+      assert!(!changed(key, value), "{key}");
+    }
   }
 
   /// i1, i2 with a part inside, I(i3), m1, m2 with a connector inside, M(m3)

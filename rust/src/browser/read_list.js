@@ -1,8 +1,10 @@
 // Lists the features, instances and mates of the open tab, with its folders unfolded.
 // Long lists only draw the rows in view, so this scrolls through them.
 const pause = (time) => new Promise((resolve) => setTimeout(resolve, time));
+// Mate connectors of a part only show while its instance is unfolded, so they are left out.
+const skipped = ["ns-rollbackbar-holder", "is-part-studio-mate-connector"];
 const drawn = () => [...box.querySelectorAll(".os-list-item")].filter((row) =>
-  row.classList.contains("ns-user-feature") && !row.classList.contains("ns-rollbackbar-holder"));
+  row.classList.contains("ns-user-feature") && !skipped.some((name) => row.classList.contains(name)));
 const id = (row) => row.getAttribute("feature-id") || row.getAttribute("data-id");
 const icons = (row) => [...row.querySelectorAll("use")].flatMap((use) => {
   const icon = use.getAttribute("href") || use.getAttribute("xlink:href");

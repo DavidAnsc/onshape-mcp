@@ -16,6 +16,7 @@ use crate::api::Ids;
 use crate::api::documents::DocumentManager;
 use crate::api::history::HistoryManager;
 use crate::api::organize::{ElementType, OrganizeManager, find_feature};
+use crate::browser::Named;
 use crate::error::{Error, Result};
 use crate::json::{Json, truthy};
 
@@ -119,7 +120,32 @@ fn listed(title: &str, renames: &[Rename]) -> Vec<String> {
 }
 
 impl Renamer<'_> {
+  fn in_browser(&self) -> bool {
+    !self.context.client.api_enabled()
+  }
+
+  /// Read the features, and all names.
   async fn read(&self) -> Result<(Value, KnownNames)> {
+    let (feature_list, parts, tab) = if self.in_browser() {
+      let job = self.context.browser.open_tree(self.ids).await?;
+      let read = async {
+        let tree = job.read_element_tree(self.ids, "partstudio").await?;
+        let names = job.part_names().await?;
+        Ok((tree.feature_list(), names, Some(job.tab_name().await?)))
+      };
+      let read: Result<_> = read.await;
+      read.map_err(|error| job.explain(error))?
+    } else {
+      self.read_from_api().await?
+    };
+    let features = feature_names(&feature_list).into_iter();
+    let mut names: KnownNames = features.map(|(id, name)| (("feature", id), name)).collect();
+    names.extend(parts.into_iter().map(|(id, name)| (("part", id), name)));
+    names.extend(tab.map(|name| (("tab", self.ids.2.to_string()), name)));
+    Ok((feature_list, names))
+  }
+
+  async fn read_from_api(&self) -> Result<(Value, Names, Option<String>)> {
     let client = &self.context.client;
     let (organize, history) = (OrganizeManager(client), HistoryManager(client));
     let documents = DocumentManager(client);
@@ -129,12 +155,17 @@ impl Renamer<'_> {
       documents.get_elements(self.ids.0, self.ids.1, "")
     );
     let (feature_list, parts, tabs) = (feature_list?, parts?, tabs?);
-    let features = feature_names(&feature_list).into_iter();
-    let mut names: KnownNames = features.map(|(id, name)| (("feature", id), name)).collect();
-    names.extend(parts.into_iter().map(|(id, name)| (("part", id), name)));
-    let own = tabs.into_iter().filter(|tab| tab.id == self.ids.2);
-    names.extend(own.map(|tab| (("tab", tab.id), tab.name)));
-    Ok((feature_list, names))
+    let own = tabs.into_iter().find(|tab| tab.id == self.ids.2);
+    Ok((feature_list, parts, own.map(|tab| tab.name)))
+  }
+
+  async fn measure(&self) -> Result<Value> {
+    if self.in_browser() {
+      let browser = &self.context.browser;
+      return browser.measure(self.ids, &[], false, false).await;
+    }
+    let history = HistoryManager(&self.context.client);
+    history.measure(self.ids, &[], -1).await
   }
 
   async fn run(&self, args: &Args) -> Result<String> {
@@ -147,8 +178,7 @@ impl Renamer<'_> {
       lines.extend(notes);
       return Ok(lines.join("\n"));
     }
-    let history = HistoryManager(&self.context.client);
-    let before = history.measure(self.ids, &[], -1).await?;
+    let before = self.measure().await?;
     for (done, rename) in renames.iter().enumerate() {
       let result = self.apply(rename, &rename.new, &mut feature_list).await;
       let Err(error) = result else {
@@ -258,6 +288,15 @@ impl Renamer<'_> {
   async fn apply(&self, rename: &Rename, name: &str, feature_list: &mut Value) -> Result<()> {
     let organize = OrganizeManager(&self.context.client);
     let (kind, id) = &rename.key;
+    if self.in_browser() {
+      let item = match *kind {
+        "feature" => Named::Row(id),
+        "part" => Named::Part(id),
+        _ => Named::Tab,
+      };
+      let browser = &self.context.browser;
+      return browser.rename(self.ids, "partstudio", item, name).await;
+    }
     if *kind == "feature" {
       let feature = find_feature(feature_list, id)?;
       feature["name"] = name.into();
@@ -278,8 +317,7 @@ impl Renamer<'_> {
     feature_list: &Value,
     old_names: &KnownNames,
   ) -> Result<Vec<String>> {
-    let history = HistoryManager(&self.context.client);
-    let (after, read) = tokio::join!(history.measure(self.ids, &[], -1), self.read());
+    let (after, read) = tokio::join!(self.measure(), self.read());
     let (after, (new_list, names)) = (after?, read?);
     let failed = renames
       .iter()

@@ -152,7 +152,12 @@ pub async fn boolean(context: &Context, args: &Args) -> Result<String> {
 
 pub async fn delete(context: &Context, args: &Args) -> Result<String> {
   let id = args.need_text("featureId")?;
-  if text_or(args, "elementType", "PARTSTUDIO") == "ASSEMBLY" {
+  let assembly = text_or(args, "elementType", "PARTSTUDIO") == "ASSEMBLY";
+  if !context.client.api_enabled() {
+    let icon = if assembly { "assembly" } else { "partstudio" };
+    let rows = [id.to_string()];
+    context.browser.delete(ids(args)?, icon, &rows).await?;
+  } else if assembly {
     let manager = AssemblyManager(&context.client);
     manager.delete_feature(ids(args)?, id).await?;
   } else {

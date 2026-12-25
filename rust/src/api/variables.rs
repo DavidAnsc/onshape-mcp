@@ -18,7 +18,7 @@ const TYPES: [(&str, &str); 7] = [
   ("rad", "ANGLE"),
 ];
 
-fn infer_type(expression: &str) -> &'static str {
+pub fn infer_type(expression: &str) -> &'static str {
   let expression = expression.trim().to_lowercase();
   TYPES
     .iter()

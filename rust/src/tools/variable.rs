@@ -1,7 +1,7 @@
 //! Tools for Variable Studios.
 
 use super::{Args, Context, ids};
-use crate::api::variables::VariableManager;
+use crate::api::variables::{VariableManager, infer_type};
 use crate::error::Result;
 use crate::json::{Json, truthy};
 use crate::pyfmt;
@@ -12,6 +12,13 @@ pub async fn create_studio(context: &Context, args: &Args) -> Result<String> {
     args.need_text("documentId")?,
     args.need_text("workspaceId")?,
   );
+  if !context.client.api_enabled() {
+    let icon = "variable-studio-element";
+    let id = context.browser.create_tab(did, wid, icon, name).await?;
+    return Ok(format!(
+      "Created Variable Studio '{name}'. Element ID: {id}"
+    ));
+  }
   let manager = VariableManager(&context.client);
   let result = manager.create_variable_studio(did, wid, name).await?;
   Ok(format!(
@@ -50,8 +57,21 @@ pub async fn get(context: &Context, args: &Args) -> Result<String> {
 
 pub async fn set(context: &Context, args: &Args) -> Result<String> {
   let (name, expression) = (args.need_text("name")?, args.need_text("expression")?);
-  VariableManager(&context.client)
-    .set_variable(ids(args)?, name, expression, args.text("description"))
-    .await?;
+  let (ids, description) = (ids(args)?, args.text("description"));
+  if context.client.api_enabled() {
+    VariableManager(&context.client)
+      .set_variable(ids, name, expression, description)
+      .await?;
+  } else {
+    let kind = match infer_type(expression) {
+      "LENGTH" => "Length",
+      "ANGLE" => "Angle",
+      _ => "Any",
+    };
+    let browser = &context.browser;
+    browser
+      .set_variable(ids, name, kind, expression.trim(), description)
+      .await?;
+  }
   Ok(format!("Set variable '{name}' = {expression}"))
 }

@@ -55,7 +55,7 @@ pub async fn read_cylinders(
 }
 
 /// The holes and shafts of the parts that the browser exported.
-fn exported_cylinders(geometry: &Geometry) -> Cylinders {
+pub fn exported_cylinders(geometry: &Geometry) -> Cylinders {
   let bodies = geometry.bodies.iter();
   let bodies = bodies.map(|(path, body)| {
     let faces = geometry.surfaces[path].iter();

@@ -80,17 +80,30 @@ impl Job<'_> {
         self.enter_name(name).await?;
       }
     }
+    self
+      .settle(|tree| tree.matches(expected))
+      .await?
+      .map_err(|tree| {
+        failed(format!(
+          "the page doesn't show the expected folders, but {}",
+          tree.summary()
+        ))
+      })
+  }
+
+  /// Read the list until it is as wanted, or return how it is after a while.
+  pub(super) async fn settle(
+    &self,
+    wanted: impl Fn(&Tree) -> bool,
+  ) -> Result<std::result::Result<Tree, Tree>> {
     let started = Instant::now();
     loop {
       let tree = self.read().await?;
-      if tree.matches(expected) {
-        return Ok(tree);
+      if wanted(&tree) {
+        return Ok(Ok(tree));
       }
       if started.elapsed() > LONG {
-        return Err(failed(format!(
-          "the page doesn't show the expected folders, but {}",
-          tree.summary()
-        )));
+        return Ok(Err(tree));
       }
     }
   }
