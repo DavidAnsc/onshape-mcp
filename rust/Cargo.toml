@@ -18,11 +18,11 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls", "s
 rmcp = { version = "3.17", default-features = false, features = ["server", "transport-io", "transport-streamable-http-server"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+tempfile = "3"
 thirtyfour = { version = "0.38", default-features = false, features = ["reqwest", "rustls", "cdp"] }
 tokio = { version = "1", features = ["rt", "macros", "net", "process", "time", "sync", "signal", "fs", "io-util"] }
 
 [dev-dependencies]
-tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread"] }
 
 # The tests draw and intersect real shapes.

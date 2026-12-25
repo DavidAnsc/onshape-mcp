@@ -1,6 +1,6 @@
 //! Tools that save versions, list past states and compare two of them.
 
-use super::{Args, Context, ids};
+use super::{Args, Context, ids, model};
 use crate::analysis::compare::compare_assemblies;
 use crate::api::assemblies::AssemblyManager;
 use crate::api::documents::DocumentManager;
@@ -38,9 +38,30 @@ pub async fn compare(context: &Context, args: &Args) -> Result<String> {
     if after.is_some() {
       return Err(Error::value("'after' needs 'before' as well"));
     }
+    if !context.client.api_enabled() {
+      let model = model::export(context, ids(args)?, "assembly", true).await?;
+      return Ok(format!(
+        "Current state ID: {}\nPass it as 'before' after your edits to see what moved. This server \
+         only remembers the last few states, until it restarts. API access adds past edits.",
+        model.state
+      ));
+    }
     return list_states(context, args).await;
   }
   let ids = ids(args)?;
+  if !context.client.api_enabled() {
+    let old = model::find(context, ids, before)?;
+    let new = match after {
+      Some(after) => model::find(context, ids, after)?,
+      None => model::export(context, ids, "assembly", true).await?,
+    };
+    return Ok(compare_assemblies(
+      &old.definition,
+      &new.definition,
+      &old.features,
+      &new.features,
+    ));
+  }
   let assemblies = AssemblyManager(&context.client);
   let params = [("includeNonSolids", "true".to_string())];
   if after == Some(before) {

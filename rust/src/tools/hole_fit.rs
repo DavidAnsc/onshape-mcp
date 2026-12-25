@@ -1,10 +1,15 @@
 //! Tool that checks whether fasteners fit their holes.
 
 use std::collections::HashMap;
+use std::sync::Arc;
+
+use serde_json::Value;
 
 use super::errors::describe_error;
-use super::{Args, Context, ids};
+use super::{Args, Context, ids, model};
 use crate::analysis::assembly_parts::{PartPath, PlacedPart, placed_parts};
+use crate::analysis::exported::Geometry;
+use crate::analysis::geometry::IDENTITY;
 use crate::analysis::hardware::Cylinders;
 use crate::analysis::hole_fit::{
   Fit, format_hole_fit, is_fastener, is_washer, main_cylinder, matching_holes, offset,
@@ -49,18 +54,43 @@ pub async fn read_cylinders(
   (cylinders, problems)
 }
 
+/// The holes and shafts of the parts that the browser exported.
+fn exported_cylinders(geometry: &Geometry) -> Cylinders {
+  let bodies = geometry.bodies.iter();
+  let bodies = bodies.map(|(path, body)| {
+    let faces = geometry.surfaces[path].iter();
+    let faces = faces.filter(|face| face.text("kind") == "CYLINDER");
+    let faces: Vec<Value> = faces.cloned().collect();
+    let matrix = body.transform.unwrap_or(IDENTITY);
+    (path.clone(), place_cylinders(&faces, &matrix))
+  });
+  bodies.collect()
+}
+
 pub async fn check(context: &Context, args: &Args) -> Result<String> {
   let ids = ids(args)?;
-  let definition = AssemblyManager(&context.client)
-    .get_assembly_definition(ids, &[], None)
-    .await?;
+  let model = if context.client.api_enabled() {
+    None
+  } else {
+    Some(model::export(context, ids, "assembly", true).await?)
+  };
+  let definition = match &model {
+    Some(model) => model.definition.clone(),
+    None => {
+      let assemblies = AssemblyManager(&context.client);
+      Arc::new(assemblies.get_assembly_definition(ids, &[], None).await?)
+    }
+  };
   let parts = placed_parts(&definition, true);
   let fasteners = parts.iter().filter(|part| is_fastener(&part.instance));
   let fasteners: Vec<&PlacedPart> = fasteners.collect();
   if fasteners.is_empty() {
     return Ok("There are no screws, bolts or nuts in this assembly.".into());
   }
-  let (cylinders, problems) = read_cylinders(context, ids, &parts).await;
+  let (cylinders, problems) = match &model {
+    Some(model) => (exported_cylinders(model.geometry()?), HashMap::new()),
+    None => read_cylinders(context, ids, &parts).await,
+  };
   let mut unchecked: Vec<String> = parts
     .iter()
     .filter_map(|part| Some(format!("{}: {}", part.name, problems.get(&part.path)?)))

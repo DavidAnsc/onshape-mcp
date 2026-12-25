@@ -1,12 +1,15 @@
 //! Tool that finds overlapping parts, from their bounding boxes or their meshes.
 
+use std::collections::HashMap;
+
 use rmcp::model::ContentBlock;
 
 use super::errors::describe_error;
-use super::{Args, Content, Context, ids};
-use crate::analysis::assembly_parts::{BoundingBox, PlacedPart, placed_parts};
+use super::{Args, Content, Context, ids, model};
+use crate::analysis::assembly_parts::{BoundingBox, PartPath, PlacedPart, placed_parts};
 use crate::analysis::interference::{check_overlap, get_world_aabb, report};
 use crate::analysis::mesh_overlap::{Problems, find_overlaps, format_overlaps};
+use crate::analysis::section::Body;
 use crate::api::assemblies::AssemblyManager;
 use crate::api::partstudio::PartStudioManager;
 use crate::api::section::SectionManager;
@@ -28,6 +31,12 @@ pub async fn check(context: &Context, args: &Args) -> Content {
 
 async fn check_boxes(context: &Context, args: &Args) -> Result<String> {
   let ids = ids(args)?;
+  if !context.client.api_enabled() {
+    let model = model::export(context, ids, "assembly", true).await?;
+    let parts = placed_parts(&model.definition, true);
+    let boxes = model.geometry()?.boxes();
+    return Ok(report(&parts, &boxes, &HashMap::new()));
+  }
   let definition = AssemblyManager(&context.client)
     .get_assembly_definition(ids, &[], None)
     .await?;
@@ -40,8 +49,47 @@ async fn check_boxes(context: &Context, args: &Args) -> Result<String> {
   Ok(report(&parts, &boxes, &problems))
 }
 
+/// The parts whose boxes overlap.
+fn close_pairs(
+  parts: &[PlacedPart],
+  boxes: &HashMap<PartPath, BoundingBox>,
+) -> Vec<(PlacedPart, PlacedPart)> {
+  let placed: Vec<(&PlacedPart, BoundingBox)> = parts
+    .iter()
+    .filter_map(|part| {
+      Some((
+        part,
+        get_world_aabb(boxes.get(&part.path)?, &part.transform),
+      ))
+    })
+    .collect();
+  let mut pairs = Vec::new();
+  for (index, (first, first_box)) in placed.iter().enumerate() {
+    for (second, second_box) in &placed[index + 1..] {
+      if check_overlap(first_box, second_box).is_some() {
+        pairs.push(((*first).clone(), (*second).clone()));
+      }
+    }
+  }
+  pairs
+}
+
 async fn check_meshes(context: &Context, args: &Args) -> Result<String> {
   let ids = ids(args)?;
+  if !context.client.api_enabled() {
+    let model = model::export(context, ids, "assembly", true).await?;
+    let parts = placed_parts(&model.definition, true);
+    let geometry = model.geometry()?;
+    let pairs = close_pairs(&parts, &geometry.boxes());
+    let bodies = pairs.iter().flat_map(|(a, b)| [&a.path, &b.path]);
+    let bodies = bodies.map(|path| (path.clone(), geometry.bodies[path].clone()));
+    let bodies: HashMap<PartPath, Body> = bodies.collect();
+    let checked = pairs.len();
+    let overlaps = context
+      .heavy(move || find_overlaps(&pairs, &bodies))
+      .await?;
+    return Ok(format_overlaps(overlaps, checked));
+  }
   let definition = AssemblyManager(&context.client)
     .get_assembly_definition(ids, &[], None)
     .await?;
@@ -57,28 +105,11 @@ async fn check_meshes(context: &Context, args: &Args) -> Result<String> {
   }
 
   // Only parts whose boxes overlap can overlap themselves, so only fetch those.
-  let placed: Vec<(&PlacedPart, BoundingBox)> = parts
-    .iter()
-    .filter_map(|part| {
-      Some((
-        part,
-        get_world_aabb(boxes.get(&part.path)?, &part.transform),
-      ))
-    })
-    .collect();
-  let mut pairs = Vec::new();
+  let mut pairs = close_pairs(&parts, &boxes);
   let mut needed: Vec<PlacedPart> = Vec::new();
-  for (index, (first, first_box)) in placed.iter().enumerate() {
-    for (second, second_box) in &placed[index + 1..] {
-      if check_overlap(first_box, second_box).is_none() {
-        continue;
-      }
-      for part in [first, second] {
-        if !needed.iter().any(|known| known.path == part.path) {
-          needed.push((*part).clone());
-        }
-      }
-      pairs.push(((*first).clone(), (*second).clone()));
+  for part in pairs.iter().flat_map(|(first, second)| [first, second]) {
+    if !needed.iter().any(|known| known.path == part.path) {
+      needed.push(part.clone());
     }
   }
   let read = SectionManager(&context.client)

@@ -10,10 +10,11 @@ use serde_json::Value;
 use super::errors::{describe_error, describe_plainly};
 use super::parts::read_features;
 use super::reasons::is_problem;
-use super::{Args, Content, Context, ids};
+use super::{Args, Content, Context, ids, model};
 use crate::analysis::explain::{best_section, describe_change};
+use crate::analysis::exported::describe_unmatched;
 use crate::analysis::outline::{feature_names, referenced_features};
-use crate::analysis::section::{HIGHLIGHT_COLOR, Plane, render_section, view_rotation};
+use crate::analysis::section::{Body, HIGHLIGHT_COLOR, Plane, render_section, view_rotation};
 use crate::analysis::{METERS_TO_INCHES, Names, unique};
 use crate::api::Ids;
 use crate::api::history::HistoryManager;
@@ -21,6 +22,8 @@ use crate::api::organize::{ElementType, OrganizeManager};
 use crate::api::section::SectionManager;
 use crate::error::{Error, Result};
 use crate::json::{Json, truthy};
+
+const NO_FACES: &str = "none of this feature's faces are in the finished model";
 
 /// Only mentions the request limit if Onshape said when it resets.
 fn describe(error: &Error) -> String {
@@ -64,10 +67,34 @@ async fn explain_in_browser(context: &Context, args: &Args) -> Result<Content> {
      it changed, cut, moved or removed, and which features it uses."
       .into(),
   );
+  let mut content = Vec::new();
   if truthy(args.at("sectionView")) {
-    lines.push("No picture: that needs API access.".into());
+    let faces = measured.at("created").list(id);
+    let picture = async {
+      let model = model::export(context, ids, "partstudio", true).await?;
+      let mut bodies = model.geometry()?.with_face_ids(faces);
+      let parts: Vec<&str> = faces.iter().map(|face| face.text("body")).collect();
+      bodies.retain(|body| parts.contains(&body.mesh.part_id.as_str()));
+      let unmatched = describe_unmatched(faces, &bodies);
+      let (block, note) = draw(context, faces, bodies).await?;
+      let notes: Vec<String> = [note].into_iter().chain(unmatched).collect();
+      Ok((block, notes.join(" ")))
+    };
+    let picture: Result<_> = if faces.is_empty() {
+      Err(Error::value(NO_FACES))
+    } else {
+      picture.await
+    };
+    lines.push(match picture {
+      Ok((block, note)) => {
+        content.push(block);
+        note
+      }
+      Err(error) => format!("No picture: {}", describe(&error)),
+    });
   }
-  Ok(vec![ContentBlock::text(lines.join("\n"))])
+  content.insert(0, ContentBlock::text(lines.join("\n")));
+  Ok(content)
 }
 
 /// Name, type, place and problems of a feature.
@@ -139,7 +166,7 @@ async fn explain_or_fail(context: &Context, args: &Args) -> Result<Content> {
   let mut image = None;
   if truthy(args.at("sectionView")) {
     lines.push(String::new());
-    lines.push(match draw(context, ids, id).await {
+    lines.push(match draw_feature(context, ids, id).await {
       Ok((block, note)) => {
         image = Some(block);
         note
@@ -153,19 +180,26 @@ async fn explain_or_fail(context: &Context, args: &Args) -> Result<Content> {
 }
 
 /// Draw the finished parts that a feature made faces on, cut through those faces.
-async fn draw(context: &Context, ids: Ids<'_>, id: &str) -> Result<(ContentBlock, String)> {
+async fn draw_feature(context: &Context, ids: Ids<'_>, id: &str) -> Result<(ContentBlock, String)> {
   let history = HistoryManager(&context.client);
   let measured = history.measure(ids, &[id], -1).await?;
   let faces = measured.at("created").list(id);
   if faces.is_empty() {
-    return Err(Error::value(
-      "none of this feature's faces are in the finished model",
-    ));
+    return Err(Error::value(NO_FACES));
   }
   let parts: Vec<String> = faces.iter().map(|face| face.text("body").into()).collect();
-  let mut bodies = SectionManager(&context.client)
+  let bodies = SectionManager(&context.client)
     .get_part_studio_bodies(ids.0, ids.1, ids.2, &unique(&parts))
     .await?;
+  draw(context, faces, bodies).await
+}
+
+/// Draw parts cut through some of their faces, which are orange.
+async fn draw(
+  context: &Context,
+  faces: &[Value],
+  mut bodies: Vec<Body>,
+) -> Result<(ContentBlock, String)> {
   if bodies.is_empty() {
     return Err(Error::value("there is no geometry to show"));
   }
