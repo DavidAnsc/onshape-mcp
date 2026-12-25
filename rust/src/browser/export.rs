@@ -19,12 +19,12 @@ const SHORT: Duration = Duration::from_secs(10);
 /// Onshape prepares the file on its servers, which takes longer for large models.
 const LONG: Duration = Duration::from_secs(240);
 
-const TAB: &str =
+pub(super) const TAB: &str =
   "const tab = document.querySelector('.os-tab-bar-tablist .os-tab-bar-tab.active');
   tab?.scrollIntoView({ block: 'nearest', inline: 'center' });
   return tab?.querySelector('.tab-content-wrapper') || null";
 
-const PART: &str = "const list = document.querySelector('#part-list');
+pub(super) const PART: &str = "const list = document.querySelector('#part-list');
   if (!list) return null;
   const row = [...list.querySelectorAll('.os-list-item[data-id]:not(.os-parts-heading-item)')]
     .find((row) => row.dataset.id === arguments[0]);
@@ -71,19 +71,8 @@ impl Browser {
     icon: &str,
     hidden: bool,
   ) -> Result<(Tree, ExportedFile)> {
-    let options = Export {
-      icon,
-      format: "GLTF",
-      part_id: "",
-      hidden,
-    };
     let job = self.open_tree(ids).await?;
-    let result = async {
-      let tree = job.read_element_tree(ids, icon).await?;
-      Ok((tree, job.export(ids, &options).await?))
-    };
-    let result: Result<_> = result.await;
-    result.map_err(|error| job.explain(error))
+    job.export_model(ids, icon, hidden).await
   }
 
   pub async fn export(
@@ -98,6 +87,27 @@ impl Browser {
 }
 
 impl Job<'_> {
+  /// Export the shape of the open tab, see `Browser::export_model`.
+  pub async fn export_model(
+    &self,
+    ids: Ids<'_>,
+    icon: &str,
+    hidden: bool,
+  ) -> Result<(Tree, ExportedFile)> {
+    let options = Export {
+      icon,
+      format: "GLTF",
+      part_id: "",
+      hidden,
+    };
+    let result = async {
+      let tree = self.read_element_tree(ids, icon).await?;
+      Ok((tree, self.export(ids, &options).await?))
+    };
+    let result: Result<_> = result.await;
+    result.map_err(|error| self.explain(error))
+  }
+
   pub(super) async fn export(&self, ids: Ids<'_>, options: &Export<'_>) -> Result<ExportedFile> {
     self.verify_element(ids, options.icon).await?;
     let folder = tempfile::Builder::new().prefix("onshape-mcp-").tempdir()?;
@@ -135,7 +145,13 @@ impl Job<'_> {
     // The page closes a menu that opens while it is still loading.
     if self.choose(&item, "Export…", &[]).await.is_err() {
       self.press(Key::Escape).await?;
-      self.choose(&item, "Export…", &[]).await?;
+      let chosen = self.choose(&item, "Export…", &[]).await;
+      chosen.map_err(|_| {
+        failed(
+          "Onshape's menu has no 'Export…' here. Onshape hides it for a while after too many \
+           exports, so wait before trying again. It also needs permission to export",
+        )
+      })?;
     }
     let values = vec![json!(name), json!(options.format), json!(options.hidden)];
     let filled = self.wait(FILL, values, SHORT).await?;

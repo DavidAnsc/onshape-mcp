@@ -36,6 +36,8 @@ The schemas are in `rust/tools.json`, and `rust/src/server.rs` serves them over 
 
 **Modeling** (`rust/src/browser/step.rs`): without REST, the sketch and feature tools and `edit_feature` use the "MCP step" custom feature from the same script. Its dialog takes one map of FeatureScript expressions, written in `rust/src/tools/step.rs`, and is only accepted if the preview worked. A new kind of step needs its values in `shape` there, and a branch in `takeStep` in the script.
 
+**Changing** (`rust/src/browser/edit.rs`, `assembly.rs`, `variables.rs`): without REST, renames, deletes, groups, mates and positions use the page's lists, menus and dialogs. `rust/src/tools/edit.rs` records the tab before a change, compares it afterwards, and undoes it with Onshape's Undo, which only holds this visit's changes because the tab is loaded again first. `rust/src/tools/place.rs` moves an instance with a temporary mate.
+
 **Exporting** (`rust/src/browser/export.rs`): without REST, positions, screenshots and interference come from a glTF export. `rust/src/analysis/exported.rs` turns it into the same assembly definition and meshes that the REST route uses, and `rust/src/tools/model.rs` remembers the last ones by state ID.
 
 **Units**: tool inputs and outputs are inches and degrees, while Onshape's transforms and geometry are in meters. Transforms are 16-element row-major matrices.

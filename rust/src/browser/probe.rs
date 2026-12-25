@@ -95,19 +95,29 @@ impl Browser {
   ) -> Result<Value> {
     let mut job = self.open_tree(ids).await?;
     job.verify_element(ids, "partstudio").await?;
-    let measured = job.probe(feature_ids, surfaces, edges).await;
-    let cancelled = job.cancel_custom(FEATURE).await;
-    if cancelled.is_err() {
-      // Without the page, the unfinished feature can't be added.
-      job.close().await;
-    }
-    let measured = measured.map_err(|error| job.explain(error))?;
-    cancelled.map_err(|error| job.explain(error))?;
-    Ok(measured)
+    job.measure(feature_ids, surfaces, edges).await
   }
 }
 
 impl Job<'_> {
+  /// Measure the open Part Studio, see `Browser::measure`.
+  pub async fn measure(
+    &mut self,
+    feature_ids: &[&str],
+    surfaces: bool,
+    edges: bool,
+  ) -> Result<Value> {
+    let measured = self.probe(feature_ids, surfaces, edges).await;
+    let cancelled = self.cancel_custom(FEATURE).await;
+    if cancelled.is_err() {
+      // Without the page, the unfinished feature can't be added.
+      self.close().await;
+    }
+    let measured = measured.map_err(|error| self.explain(error))?;
+    cancelled.map_err(|error| self.explain(error))?;
+    Ok(measured)
+  }
+
   async fn probe(&self, feature_ids: &[&str], surfaces: bool, edges: bool) -> Result<Value> {
     self.insert_custom(FEATURE).await?;
     let Some(input) = self.element(REQUEST, vec![], SHORT).await? else {

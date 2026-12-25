@@ -11,6 +11,21 @@ use crate::pyfmt;
 const HISTORY_LENGTH: usize = 15;
 
 pub async fn create_version(context: &Context, args: &Args) -> Result<String> {
+  if !context.client.api_enabled() {
+    let (did, wid) = (
+      args.need_text("documentId")?,
+      args.need_text("workspaceId")?,
+    );
+    let name = args.need_text("name")?;
+    let browser = &context.browser;
+    browser
+      .create_version(did, wid, name, args.text("description"))
+      .await?;
+    return Ok(format!(
+      "Created version '{name}'. The page doesn't show its ID. For compare_assembly, call it \
+       without 'before' to get a state ID."
+    ));
+  }
   let version = DocumentManager(&context.client)
     .create_version(
       args.need_text("documentId")?,

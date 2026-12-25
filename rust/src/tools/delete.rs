@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use serde_json::Value;
 
 use super::batch::{is_unanswered, others_edited};
+use super::edit::Edit;
 use super::errors::describe_error;
 use super::rename::{broken_features, changed_parts, newly_broken};
 use super::{Args, Context, ids, texts};
@@ -76,7 +77,60 @@ struct Progress {
   unanswered: bool,
 }
 
+/// Lines with the names and types of features.
+fn describe(features: &[&Value]) -> String {
+  let lines = features.iter().map(|feature| {
+    let kind = feature.shown("featureType", "None");
+    format!("- {} ({kind})", feature.shown("name", "None"))
+  });
+  lines.collect::<Vec<_>>().join("\n")
+}
+
+async fn delete_in_browser(context: &Context, args: &Args) -> Result<String> {
+  let mut edit = Edit::open(context, ids(args)?, "partstudio").await?;
+  let feature_list = edit.tree.feature_list();
+  let targets = plan(&feature_list, &unique(&texts(args, "featureIds")))?;
+  let listed = describe(&targets);
+  if truthy(args.at("checkOnly")) {
+    return Ok(format!(
+      "Would delete {}:\n{listed}\n\nThe page doesn't say reliably what uses them. If a \
+       remaining feature breaks, deleting them is undone.",
+      targets.len()
+    ));
+  }
+  edit.record().await?;
+  let rows: Vec<String> = targets
+    .iter()
+    .map(|feature| feature.text("featureId").to_string())
+    .collect();
+  let result = async {
+    edit.job.delete(&rows).await?;
+    edit.changes().await
+  };
+  let failure = match result.await {
+    Err(error) => format!("Failed: {}", describe_error(&edit.job.explain(error))),
+    Ok(changes) if !changes.broken.is_empty() => {
+      format!("What went wrong: {}", changes.broken.join("; "))
+    }
+    Ok(changes) => {
+      let affected = if changes.moved.is_empty() {
+        "No part changed.".into()
+      } else {
+        format!("Parts affected:\n- {}", changes.moved.join("\n- "))
+      };
+      return Ok(format!(
+        "Deleted {}. No remaining feature broke:\n{listed}\n\n{affected}",
+        targets.len()
+      ));
+    }
+  };
+  Ok(format!("{}\n\n{failure}", edit.undo().await.join("\n")))
+}
+
 pub async fn delete(context: &Context, args: &Args) -> Result<String> {
+  if !context.client.api_enabled() {
+    return delete_in_browser(context, args).await;
+  }
   let ids = ids(args)?;
   let documents = DocumentManager(&context.client);
   let history = HistoryManager(&context.client);
@@ -85,14 +139,7 @@ pub async fn delete(context: &Context, args: &Args) -> Result<String> {
     .get_features(ids, ElementType::PartStudio)
     .await?;
   let targets = plan(&feature_list, &unique(&texts(args, "featureIds")))?;
-  let listed: Vec<String> = targets
-    .iter()
-    .map(|feature| {
-      let kind = feature.shown("featureType", "None");
-      format!("- {} ({kind})", feature.shown("name", "None"))
-    })
-    .collect();
-  let listed = listed.join("\n");
+  let listed = describe(&targets);
   if truthy(args.at("checkOnly")) {
     return Ok(format!(
       "Would delete {}. No other feature refers to them:\n{listed}",

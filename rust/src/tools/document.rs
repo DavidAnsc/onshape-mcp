@@ -328,6 +328,19 @@ pub async fn get_elements(context: &Context, args: &Args) -> Result<String> {
 pub async fn create(context: &Context, args: &Args) -> Result<String> {
   let description = args.at("description").as_str();
   let is_public = args.get("isPublic").is_none_or(truthy);
+  if !context.client.api_enabled() {
+    let name = args.need_text("name")?;
+    let (document, workspace) = context.browser.create_document(name).await?;
+    let mut text = format!(
+      "Created document '{name}'\nDocument ID: {document}\nWorkspace ID: {workspace}\nIt has a \
+       first Part Studio and assembly, and the visibility that your Onshape plan gives new \
+       documents."
+    );
+    if description.is_some_and(|text| !text.is_empty()) || args.contains_key("isPublic") {
+      text.push_str(" Setting the description or visibility needs API access.");
+    }
+    return Ok(text);
+  }
   let document = DocumentManager(&context.client)
     .create_document(args.need_text("name")?, description, is_public)
     .await?;

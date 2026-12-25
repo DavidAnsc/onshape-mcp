@@ -4,6 +4,7 @@ import(path : "onshape/std/boolean.fs", version : "3149.0");
 import(path : "onshape/std/circularPattern.fs", version : "3149.0");
 import(path : "onshape/std/extrude.fs", version : "3149.0");
 import(path : "onshape/std/linearPattern.fs", version : "3149.0");
+import(path : "onshape/std/mateConnector.fs", version : "3149.0");
 import(path : "onshape/std/revolve.fs", version : "3149.0");
 import(path : "onshape/std/thicken.fs", version : "3149.0");
 
@@ -392,6 +393,24 @@ function takeStep(context is Context, id is Id, request is map, features is Feat
                     "tools" : recallAll(context, id, request.toolBodyIds),
                     "targets" : recallAll(context, id, request.targetBodyIds),
                     "keepTools" : false });
+    else if (tool == "mate_connector")
+    {
+        const face = recallAll(context, id, request.faceIds);
+        mateConnector(context, id + "step", {
+                    "originType" : OriginCreationType.ON_ENTITY,
+                    "originQuery" : face,
+                    "entityInferenceType" : EntityInferenceType.CENTROID,
+                    "flipPrimary" : request.flipPrimary,
+                    "secondaryAxisType" : MateConnectorAxisType[request.secondaryAxisType],
+                    "transform" : true,
+                    "translationX" : request.offsetX,
+                    "translationY" : request.offsetY,
+                    "translationZ" : request.offsetZ,
+                    "rotationType" : RotationType.ABOUT_Z,
+                    "rotation" : 0 * degree,
+                    "requireOwnerPart" : true,
+                    "ownerPart" : qOwnerBody(face) });
+    }
     else
         throw regenError("This version of MCP step can't do " ~ tool);
     if (!isQueryEmpty(context, qCreatedBy(id + "axis", EntityType.BODY)))
@@ -419,7 +438,7 @@ export const mcpStep = defineFeature(function(context is Context, id is Id, defi
         var problem;
         try
         {
-            for (var list in ["edgeIds", "toolBodyIds", "targetBodyIds"])
+            for (var list in ["edgeIds", "faceIds", "toolBodyIds", "targetBodyIds"])
             {
                 if (request[list] == undefined || request[list] == [] || !(request[list][0] is string))
                     continue;
@@ -430,6 +449,13 @@ export const mcpStep = defineFeature(function(context is Context, id is Id, defi
             const status = getFeatureStatus(context, id + "step");
             if (toString(status.statusType) != "OK")
                 answer.note = toString(status.statusMsg == undefined ? status.statusEnum : status.statusMsg);
+            if (request.tool == "mate_connector")
+            {
+                const frame = evMateConnector(context, { "mateConnector" : qCreatedBy(id + "step", EntityType.BODY) });
+                answer.frame = { "origin" : meters(frame.origin),
+                        "x" : [frame.xAxis[0], frame.xAxis[1], frame.xAxis[2]],
+                        "z" : [frame.zAxis[0], frame.zAxis[1], frame.zAxis[2]] };
+            }
         }
         catch (error)
         {

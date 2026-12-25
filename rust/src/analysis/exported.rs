@@ -210,7 +210,7 @@ fn row_major(m: &Mat4) -> Mat4 {
   rows
 }
 
-fn multiply(a: &Mat4, b: &Mat4) -> Mat4 {
+pub fn multiply(a: &Mat4, b: &Mat4) -> Mat4 {
   std::array::from_fn(|i| (0..4).map(|k| a[i / 4 * 4 + k] * b[k * 4 + i % 4]).sum())
 }
 

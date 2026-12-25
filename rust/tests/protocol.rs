@@ -151,7 +151,6 @@ async fn stdio_serves_tools() {
   check_validation(&pipe.call(invalid_call()).await);
   let calls = [
     ("list_documents", json!({"sortBy": "createdAt"})),
-    ("create_document", json!({"name": "Test"})),
     (
       "eval_featurescript",
       json!({"documentId": "d", "workspaceId": "w", "elementId": "e", "script": "s"}),
@@ -159,10 +158,6 @@ async fn stdio_serves_tools() {
     (
       "get_face_coordinate_system",
       json!({"documentId": "d", "workspaceId": "w", "elementId": "e", "instanceId": "i", "faceId": "f"}),
-    ),
-    (
-      "apply_folders",
-      json!({"documentId": "d", "workspaceId": "w", "elementId": "e", "elementType": "PARTSTUDIO", "create": [{"name": "Hardware", "itemIds": ["feature"]}]}),
     ),
     (
       "download_export",

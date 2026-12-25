@@ -1,18 +1,20 @@
 //! Tool that copies a fastener into the empty holes like the one it is in.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use indexmap::IndexMap;
 use serde_json::Value;
 
 use super::batch::{Batch, Step, is_unanswered, step_failed};
+use super::edit::Edit;
 use super::errors::describe_error;
-use super::hole_fit::read_cylinders;
+use super::hole_fit::{exported_cylinders, read_cylinders};
+use super::place::{is_at, place, pose};
 use super::reasons::is_problem;
 use super::{Args, Context, ids};
 use crate::analysis::assembly_parts::{PartPath, PlacedPart, placed_parts};
-use crate::analysis::compare::movement;
 use crate::analysis::explain::middle;
+use crate::analysis::folders::{Kind, Node};
 use crate::analysis::geometry::{Mat4, Vec3, transform};
 use crate::analysis::hardware::{
   Cylinders, Hole, SAME, Spot, find_spots, holes_around, host_name, instance_name,
@@ -30,6 +32,8 @@ use crate::json::{Json, truthy};
 
 const MAX_HOLES: usize = 100;
 const INSERT: &str = "insert";
+const LOOK: &str = "Check on a screenshot that they face the right way. If not, take them out of the \
+  group with update_group, delete them with apply_assembly_changes, and use flip.";
 
 fn describe_hole((part, hole): Hole<'_>) -> String {
   let [x, y, z] = hole.center.map(|meters| meters * METERS_TO_INCHES);
@@ -41,12 +45,149 @@ fn describe_hole((part, hole): Hole<'_>) -> String {
   )
 }
 
-fn is_at(matrix: &Mat4, wanted: &Mat4) -> bool {
-  let (shift, angle) = movement(wanted, matrix);
-  shift.iter().all(|inches| inches.abs() < 0.001) && angle < 0.01
+/// Say how the fastener fits the holes that it is in.
+fn describe_fit(references: &[Hole<'_>], size: &Size) -> Vec<String> {
+  let fits: IndexMap<u64, f64> = references
+    .iter()
+    .map(|(_, hole)| (radius_key(hole), hole.radius * 2000.0))
+    .collect();
+  fits
+    .values()
+    .map(|&hole| {
+      let (_, reason) = judge(size, hole);
+      format!("{} in a {hole:.2} mm hole: {reason}", size.name)
+    })
+    .collect()
+}
+
+async fn insert_in_browser(context: &Context, args: &Args) -> Result<String> {
+  let mut edit = Edit::open(context, ids(args)?, "assembly").await?;
+  edit.record().await?;
+  let model = edit.model()?.clone();
+  let parts = placed_parts(&model.definition, true);
+  let (original, size) = find_original(&parts, args.need_text("copyInstanceId")?)?;
+  let name = &original.name;
+  let geometry = model.geometry()?;
+  let cylinders = exported_cylinders(geometry);
+  let references = holes_around(original, &size, &parts, &cylinders);
+  if references.is_empty() {
+    return Err(Error::value(format!(
+      "{name} isn't in a hole, so there is no position to copy"
+    )));
+  }
+  let boxes = geometry.boxes();
+  let center = |part: &PlacedPart| {
+    let found = boxes.get(&part.path)?;
+    let middle = middle(found.low, found.high);
+    Some((part.path.clone(), transform(&part.transform, middle)))
+  };
+  let centers = parts.iter().filter_map(center).collect();
+  let flip = truthy(args.at("flip"));
+  let (spots, unclear) = find_spots(original, &size, &parts, &cylinders, &centers, flip);
+  let notes = describe_fit(&references, &size);
+  let wanted = args.list("holes");
+  if wanted.is_empty() {
+    return Ok(list(original, &spots, &unclear, &notes));
+  }
+  let spots = choose(&spots, wanted)?;
+  match copy_to(&edit, original, &spots).await {
+    Ok(copies) => {
+      let mut lines = vec![format!(
+        "Inserted {} of {name}. No other part moved and nothing broke.",
+        spots.len()
+      )];
+      for (spot, id) in spots.iter().zip(copies) {
+        let hole = describe_hole((spot.part, spot.hole));
+        lines.push(format!("{hole}: instance {id}"));
+      }
+      lines.push("Each is locked to its part with a group.\n".into());
+      lines.extend(notes);
+      lines.push(LOOK.into());
+      lines.push(format!(
+        "\nState ID before the changes, for compare_assembly: {}",
+        model.state
+      ));
+      Ok(lines.join("\n"))
+    }
+    Err(error) => {
+      let problem = describe_error(&edit.job.explain(error));
+      let undone = edit.undo().await.join("\n");
+      Ok(format!("{undone}\n\nWhat went wrong: {problem}"))
+    }
+  }
+}
+
+/// Put copies into holes and lock them there. Returns their instance IDs.
+async fn copy_to(
+  edit: &Edit<'_>,
+  original: &PlacedPart,
+  spots: &[Spot<'_>],
+) -> Result<Vec<String>> {
+  let copies = edit.job.copy(&original.path[0], spots.len()).await?;
+  let pasted = edit.export().await?;
+  for (spot, id) in spots.iter().zip(&copies) {
+    let from = pose(&pasted, id)?;
+    place(edit, id, &from, &spot.transform).await?;
+  }
+  let mut hosts: IndexMap<&String, Vec<String>> = IndexMap::new();
+  for (spot, id) in spots.iter().zip(&copies) {
+    hosts
+      .entry(&spot.part.path[0])
+      .or_default()
+      .push(id.clone());
+  }
+  for (host, copies) in hosts {
+    lock(edit, host, copies).await?;
+  }
+  let now = edit.export().await?;
+  for (spot, id) in spots.iter().zip(&copies) {
+    if !is_at(&pose(&now, id)?, &spot.transform) {
+      return Err(step_failed(format!(
+        "a copy for {} isn't in its hole",
+        spot.part.name
+      )));
+    }
+  }
+  let changes = edit.compare(&now, &copies.iter().collect(), &HashSet::new())?;
+  match changes.all() {
+    problems if problems.is_empty() => Ok(copies),
+    problems => Err(step_failed(problems.join("; "))),
+  }
+}
+
+/// Group copies with the instance that they are in, using a group it is in already if any.
+async fn lock(edit: &Edit<'_>, host: &str, mut copies: Vec<String>) -> Result<()> {
+  let all: Vec<&Node> = edit.tree.all().into_iter().map(|(node, _)| node).collect();
+  let name = all.iter().find(|node| node.id == host);
+  let name = name.map_or(host, |node| node.name.as_str());
+  let groups = all
+    .iter()
+    .filter(|node| node.kind == Kind::Mate && node.detail == "mateGroup" && !node.suppressed);
+  for group in groups {
+    let members = edit.job.group_members(&group.id).await?;
+    if members.iter().any(|member| member == name) {
+      let count = members.len() + copies.len();
+      let group = edit.job.update_group(&group.id, &copies, count).await?;
+      return check_group(group.broken);
+    }
+  }
+  copies.insert(0, host.into());
+  let title = format!("{name} – hardware");
+  let group = edit.job.create_group(&title, &copies).await?;
+  check_group(group.broken)
+}
+
+fn check_group(broken: bool) -> Result<()> {
+  if broken {
+    return Err(step_failed("Onshape gives the group an error"));
+  }
+  Ok(())
 }
 
 pub async fn insert(context: &Context, args: &Args) -> Result<String> {
+  if !context.client.api_enabled() {
+    return insert_in_browser(context, args).await;
+  }
   let ids = ids(args)?;
   let batch = Batch::start(context, ids).await?;
   let parts = placed_parts(&batch.before.0, true);
@@ -68,17 +209,7 @@ pub async fn insert(context: &Context, args: &Args) -> Result<String> {
   let flip = truthy(args.at("flip"));
   let (spots, unclear) = find_spots(original, &size, &parts, &cylinders, &centers, flip);
 
-  let fits: IndexMap<u64, f64> = references
-    .iter()
-    .map(|(_, hole)| (radius_key(hole), hole.radius * 2000.0))
-    .collect();
-  let mut notes: Vec<String> = fits
-    .values()
-    .map(|&hole| {
-      let (_, reason) = judge(&size, hole);
-      format!("{} in a {hole:.2} mm hole: {reason}", size.name)
-    })
-    .collect();
+  let mut notes = describe_fit(&references, &size);
   let skipped: Vec<String> = parts
     .iter()
     .filter_map(|part| Some(format!("- {}: {}", part.name, unread.get(&part.path)?)))
@@ -260,11 +391,7 @@ impl Insertion<'_> {
         }
         lines.push("Each is locked to its part with a group.\n".into());
         lines.extend(notes.iter().cloned());
-        lines.push(
-          "Check on a screenshot that they face the right way. If not, take them out of the group \
-           with update_group, delete them with apply_assembly_changes, and use flip."
-            .into(),
-        );
+        lines.push(LOOK.into());
         lines.push(format!(
           "\nState ID before the changes, for compare_assembly: {}",
           self.batch.start

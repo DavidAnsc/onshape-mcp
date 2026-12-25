@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use thirtyfour::{Key, TypingData, WebElement};
+use tokio::time::sleep;
 
 use super::{Job, failed, from_driver};
 use crate::api::Ids;
@@ -34,13 +35,22 @@ const MENU_ITEM: &str = "return [...document.querySelectorAll('li.context-menu-i
 const SELECTED: &str = "return [...document.querySelectorAll('.os-list-item.selected')]
   .map((row) => row.getAttribute('feature-id') || row.getAttribute('data-id'))";
 
-const NAME_BOX: &str = "const box = [...document.querySelectorAll('.name-dialog-wrapper input')]
+const NAME_BOX: &str = "const box = [...document.querySelectorAll(
+  '.name-dialog-wrapper input, #name-input, input.rename-tab-input')]
   .find((box) => box.getClientRects().length);
   if (box) { box.focus(); box.select(); }
   return box || null";
 
 const NAME_BUTTON: &str = "return [...document.querySelectorAll('.name-dialog-wrapper .button-ok')]
   .find((button) => button.getClientRects().length) || null";
+
+const UNDO: &str =
+  "const button = document.querySelector('[command-id=UNDO_A_CHANGE]:not(.disabled)');
+  if (!button) return false;
+  for (const type of ['mousedown', 'mouseup', 'click']) {
+    button.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, view: window }));
+  }
+  return true";
 
 const SHORT: Duration = Duration::from_secs(8);
 
@@ -120,6 +130,29 @@ impl Job<'_> {
       }
     }
     self.click(&item_element).await
+  }
+
+  /// Press the undo button, and say if it was on.
+  pub(super) async fn undo_once(&self) -> Result<bool> {
+    Ok(self.run(UNDO, vec![]).await? == true)
+  }
+
+  /// Take back every change since the tab was loaded, which only covers those of this page.
+  pub(super) async fn undo(&self) -> Result<()> {
+    let mut still = 0;
+    // Onshape turns the button off for a moment while it works.
+    for _ in 0..400 {
+      still = if self.undo_once().await? {
+        0
+      } else {
+        still + 1
+      };
+      if still > 4 {
+        return Ok(());
+      }
+      sleep(Duration::from_millis(700)).await;
+    }
+    Err(failed("Onshape's undo button didn't get to the start"))
   }
 
   /// Fill in the name that Onshape asks for.

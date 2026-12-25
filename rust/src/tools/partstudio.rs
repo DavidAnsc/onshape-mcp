@@ -20,11 +20,16 @@ pub async fn create(context: &Context, args: &Args) -> Result<String> {
     args.need_text("documentId")?,
     args.need_text("workspaceId")?,
   );
-  let manager = PartStudioManager(&context.client);
-  let result = manager.create_part_studio(did, wid, name).await?;
-  Ok(format!(
-    "Created Part Studio '{name}'\nElement ID: {}\nUse this ID with sketch and feature commands.",
+  let id = if context.client.api_enabled() {
+    let manager = PartStudioManager(&context.client);
+    let result = manager.create_part_studio(did, wid, name).await?;
     result.shown("id", "unknown")
+  } else {
+    let browser = &context.browser;
+    browser.create_tab(did, wid, "partstudio", name).await?
+  };
+  Ok(format!(
+    "Created Part Studio '{name}'\nElement ID: {id}\nUse this ID with sketch and feature commands."
   ))
 }
 

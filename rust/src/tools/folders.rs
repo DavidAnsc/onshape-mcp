@@ -6,6 +6,7 @@ use serde_json::Value;
 use tokio::time::sleep;
 
 use super::batch::{Batch, others_edited};
+use super::edit::Edit;
 use super::errors::describe_error;
 use super::rename::changed_parts;
 use super::{Args, Context, ids, texts};
@@ -168,12 +169,67 @@ struct Changer<'a> {
   before: Before<'a>,
 }
 
+fn describe_result(steps: &[Step], now: &Tree) -> Vec<String> {
+  let mut lines = vec![format!(
+    "Made all {} folder change(s). Nothing moved, changed shape or broke.",
+    steps.len()
+  )];
+  lines.extend(steps.iter().map(|step| format!("- {step}")));
+  let folders = now.folders().into_iter();
+  let folders = folders.map(|folder| format!("'{}' [{}]", folder.name, folder.id));
+  lines.extend(bullets(
+    "Folders now, with their IDs. A folder with other members has a new ID",
+    folders,
+  ));
+  lines
+}
+
+/// Change folders, and check and undo it in the page too.
+async fn apply_in_browser(context: &Context, args: &Args, request: &Request) -> Result<String> {
+  let icon = match args.text("elementType") {
+    "ASSEMBLY" => "assembly",
+    _ => "partstudio",
+  };
+  let mut edit = Edit::open(context, ids(args)?, icon).await?;
+  let plan = edit.tree.plan(request)?;
+  let steps: Vec<Step> = plan.iter().map(|(step, _)| step.clone()).collect();
+  edit.record().await?;
+  let mut done = 0;
+  let result = async {
+    let mut now = edit.tree.clone();
+    for (step, expected) in &plan {
+      now = edit.job.change(step, expected).await?;
+      done += 1;
+    }
+    Ok((now, edit.changes().await?.all()))
+  };
+  let result: Result<(Tree, Vec<String>)> = result.await;
+  let mut lines = match result {
+    Ok((now, problems)) if problems.is_empty() => describe_result(&steps, &now),
+    Ok((_, problems)) => {
+      let mut lines = edit.undo().await;
+      lines.extend(bullets("What went wrong", problems));
+      lines
+    }
+    Err(error) => {
+      let problem = describe_error(&edit.job.explain(error));
+      let mut lines = edit.undo().await;
+      let step = steps.get(done);
+      let step = step.map_or("checking the result".into(), Step::to_string);
+      lines.push(format!("\nFailed at: {step}: {problem}"));
+      lines
+    }
+  };
+  lines.push(format!("\n{}", edit.job.memory()));
+  Ok(lines.join("\n"))
+}
+
 pub async fn apply(context: &Context, args: &Args) -> Result<String> {
   let request = read_request(args)?;
   let ids = ids(args)?;
   let check_only = truthy(args.at("checkOnly"));
-  if !check_only {
-    context.client.require_api()?;
+  if !check_only && !context.client.api_enabled() {
+    return apply_in_browser(context, args, &request).await;
   }
   let (mut job, tree) = open(context, args, !check_only).await?;
   let plan = tree.plan(&request)?;
@@ -207,20 +263,7 @@ pub async fn apply(context: &Context, args: &Args) -> Result<String> {
   };
   let result: Result<(Tree, Vec<String>)> = result.await;
   let mut lines = match result {
-    Ok((now, problems)) if problems.is_empty() => {
-      let mut lines = vec![format!(
-        "Made all {} folder change(s). Nothing moved, changed shape or broke.",
-        steps.len()
-      )];
-      lines.extend(steps.iter().map(|step| format!("- {step}")));
-      let folders = now.folders().into_iter();
-      let folders = folders.map(|folder| format!("'{}' [{}]", folder.name, folder.id));
-      lines.extend(bullets(
-        "Folders now, with their IDs. A folder with other members has a new ID",
-        folders,
-      ));
-      lines
-    }
+    Ok((now, problems)) if problems.is_empty() => describe_result(&steps, &now),
     Ok((_, problems)) => {
       let mut lines = changer.undo(&steps).await;
       lines.extend(bullets("What went wrong", problems));

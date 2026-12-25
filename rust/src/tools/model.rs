@@ -6,7 +6,9 @@ use serde_json::Value;
 
 use super::Context;
 use crate::analysis::exported::{Geometry, read};
+use crate::analysis::folders::Tree;
 use crate::api::Ids;
+use crate::browser::{ExportedFile, Job};
 use crate::error::{Error, Result};
 
 /// How the IDs of these states start, which only this server knows.
@@ -41,7 +43,26 @@ fn forgotten(state: &str) -> Error {
 
 /// Export a tab now. `icon` is "partstudio" or "assembly".
 pub async fn export(context: &Context, ids: Ids<'_>, icon: &str, hidden: bool) -> Result<Model> {
-  let (tree, file) = context.browser.export_model(ids, icon, hidden).await?;
+  let exported = context.browser.export_model(ids, icon, hidden).await?;
+  remember(context, ids, exported).await
+}
+
+/// Export the tab that a job has open.
+pub async fn export_open(
+  context: &Context,
+  job: &Job<'_>,
+  ids: Ids<'_>,
+  icon: &str,
+) -> Result<Model> {
+  let exported = job.export_model(ids, icon, true).await?;
+  remember(context, ids, exported).await
+}
+
+async fn remember(
+  context: &Context,
+  ids: Ids<'_>,
+  (tree, file): (Tree, ExportedFile),
+) -> Result<Model> {
   let features = Arc::new(tree.feature_list());
   let name = file.path.file_stem().unwrap_or_default();
   let name = name.to_string_lossy().replace("onshape-mcp-", "");

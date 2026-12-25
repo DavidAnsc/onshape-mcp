@@ -38,7 +38,7 @@ const FEATURE_LIST: &str = "return document.querySelector(
   '#feature-dialog [data-parameter-id=features] .os-param-query-list')";
 
 /// The ID of the feature in the open dialog, which is the last one if it is new.
-const EDITED: &str = concat!(
+pub(super) const EDITED: &str = concat!(
   include_str!("find_list.js"),
   "return (async () => {
   box.scrollTop = box.scrollHeight;
@@ -47,11 +47,12 @@ const EDITED: &str = concat!(
 })()"
 );
 
-const ACCEPT: &str = "return document.querySelector('#feature-dialog .ns-dialog-button-ok')";
+pub(super) const ACCEPT: &str =
+  "return document.querySelector('#feature-dialog .ns-dialog-button-ok')";
 
-const CLOSED: &str = "return !document.querySelector('#feature-dialog')";
+pub(super) const CLOSED: &str = "return !document.querySelector('#feature-dialog')";
 
-const STATE: &str = "const classes = arguments[0].classList;
+pub(super) const STATE: &str = "const classes = arguments[0].classList;
   if (classes.contains('edited')) return null;
   return classes.contains('ns-list-item-error') ? 'error' : 'ok'";
 
@@ -105,6 +106,8 @@ fn read_request(text: &str) -> Option<Vec<Field>> {
 pub struct Added {
   pub id: String,
   pub note: String,
+  /// Where a mate connector is on its part: "origin" in meters, and the axes "x" and "z".
+  pub frame: Value,
 }
 
 impl Browser {
@@ -150,26 +153,35 @@ impl Browser {
         node.name
       )));
     }
-    let work = async {
-      let row = job.row(feature_id).await?;
-      job.choose(&row, "Edit…", &[]).await?;
-      let mut fields = read_request(&job.select_request().await?)
-        .ok_or_else(|| failed("the feature's request can't be read"))?;
-      change(&mut fields)?;
-      let same = read_request(&write_request("", &fields)).is_some_and(|read| read == fields);
-      if !same {
-        return Err(failed("one of the new values isn't a complete expression"));
-      }
-      job.fill(fields, &[], Some(feature_id)).await
-    };
-    let result = work.await;
-    let added = job.finish(result).await?;
+    let added = job.edit_step(feature_id, change).await?;
     let after = job.read().await?;
     Ok((added, after.newly_broken(&before)))
   }
 }
 
 impl Job<'_> {
+  /// Change values of a step in the open tab, see `Browser::edit_step`.
+  pub(super) async fn edit_step(
+    &mut self,
+    feature_id: &str,
+    change: impl FnOnce(&mut Vec<Field>) -> Result<()>,
+  ) -> Result<Added> {
+    let work = async {
+      let row = self.row(feature_id).await?;
+      self.choose(&row, "Edit…", &[]).await?;
+      let mut fields = read_request(&self.select_request().await?)
+        .ok_or_else(|| failed("the feature's request can't be read"))?;
+      change(&mut fields)?;
+      let same = read_request(&write_request("", &fields)).is_some_and(|read| read == fields);
+      if !same {
+        return Err(failed("one of the new values isn't a complete expression"));
+      }
+      self.fill(fields, &[], Some(feature_id)).await
+    };
+    let result = work.await;
+    self.finish(result).await
+  }
+
   /// Focus and select the request of the open dialog.
   async fn select_request(&self) -> Result<String> {
     let Some(input) = self.element(REQUEST, vec![], SHORT).await? else {
@@ -245,6 +257,7 @@ impl Job<'_> {
     Ok(Added {
       id: id.into(),
       note: answer.text("note").into(),
+      frame: answer.at("frame").clone(),
     })
   }
 

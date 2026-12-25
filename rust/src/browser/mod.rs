@@ -2,7 +2,9 @@
 //!
 //! It only runs while it is needed, for one job at a time, and never uses more memory than allowed.
 
+mod assembly;
 mod documents;
+mod edit;
 mod export;
 pub mod folders;
 mod memory;
@@ -14,9 +16,11 @@ mod step;
 mod tabs;
 mod variables;
 
+pub use assembly::Placement;
 pub use documents::ListedDocument;
+pub use edit::Named;
 pub use export::{Export, ExportedFile};
-pub use step::Field;
+pub use step::{Added, Field};
 pub(crate) use tabs::tab_icon;
 
 use std::fs::Permissions;
