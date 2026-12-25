@@ -399,7 +399,7 @@
  },
  {
   "name": "search_documents",
-  "description": "Search for documents by name or description",
+  "description": "Search for documents by name, and also by description with the API on",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -554,7 +554,7 @@
  },
  {
   "name": "create_document",
-  "description": "Create a new Onshape document",
+  "description": "Create a new Onshape document. With the API off, it can't set the description or visibility",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -671,7 +671,7 @@
  },
  {
   "name": "transform_instance",
-  "description": "Apply a RELATIVE transform to an assembly instance (inches and degrees). Note: fails on fixed/grounded instances — use get_assembly_positions to check the 'fixed' flag first.",
+  "description": "Apply a RELATIVE transform to an assembly instance (inches and degrees). Note: fails on fixed/grounded instances — use get_assembly_positions to check the 'fixed' flag first. With the API off, parts mated or grouped to it move along and are listed.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -732,7 +732,7 @@
  },
  {
   "name": "create_fastened_mate",
-  "description": "Create a fastened (rigid) mate between two assembly instances. Requires face IDs from Part Studio body details to place mate connectors on specific faces. Optional offsets shift connectors from face centers (in the face's local XY plane + Z along normal).",
+  "description": "Create a fastened (rigid) mate between two assembly instances. Requires face IDs from Part Studio body details to place mate connectors on specific faces. Optional offsets shift connectors from face centers (in the face's local XY plane + Z along normal). With the API off, the connectors are added to the parts' Part Studios, so every instance of those parts has them.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -813,7 +813,7 @@
  },
  {
   "name": "create_revolute_mate",
-  "description": "Create a revolute (rotation) mate between two assembly instances. The first instance rotates relative to the second around the mate connector Z-axis. Requires face IDs from Part Studio body details. Optional offsets shift connectors from face centers.",
+  "description": "Create a revolute (rotation) mate between two assembly instances. The first instance rotates relative to the second around the mate connector Z-axis. Requires face IDs from Part Studio body details. Optional offsets shift connectors from face centers. With the API off, the connectors are added to the parts' Part Studios, so every instance of those parts has them.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -902,7 +902,7 @@
  },
  {
   "name": "create_slider_mate",
-  "description": "Create a slider (linear motion) mate between two assembly instances. The first instance slides relative to the second — positive travel moves the first instance along the face normal direction away from the second. Swap instance order to reverse slide direction. Requires face IDs from Part Studio body details. Optional offsets shift connectors from face centers.",
+  "description": "Create a slider (linear motion) mate between two assembly instances. The first instance slides relative to the second — positive travel moves the first instance along the face normal direction away from the second. Swap instance order to reverse slide direction. Requires face IDs from Part Studio body details. Optional offsets shift connectors from face centers. With the API off, the connectors are added to the parts' Part Studios, so every instance of those parts has them.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -991,7 +991,7 @@
  },
  {
   "name": "create_cylindrical_mate",
-  "description": "Create a cylindrical (slide + rotate) mate between two assembly instances. The first instance slides and rotates relative to the second along the mate connector Z-axis. Requires face IDs from Part Studio body details. Optional offsets shift connectors from face centers.",
+  "description": "Create a cylindrical (slide + rotate) mate between two assembly instances. The first instance slides and rotates relative to the second along the mate connector Z-axis. Requires face IDs from Part Studio body details. Optional offsets shift connectors from face centers. With the API off, the connectors are added to the parts' Part Studios, so every instance of those parts has them.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -1080,7 +1080,7 @@
  },
  {
   "name": "create_mate_connector",
-  "description": "Create an explicit mate connector on a face of an assembly instance. The connector is placed at the face center with its Z-axis along the face normal. Offsets are in the connector's LOCAL coordinate system (X/Y in-plane, Z along normal). Flipping the Z-axis also reverses the other axes via the right-hand rule, which affects how offset translations map to world space.",
+  "description": "Create an explicit mate connector on a face of an assembly instance. The connector is placed at the face center with its Z-axis along the face normal. Offsets are in the connector's LOCAL coordinate system (X/Y in-plane, Z along normal). Flipping the Z-axis also reverses the other axes via the right-hand rule, which affects how offset translations map to world space. With the API off, it is added to the part's Part Studio, so every instance of the part has it.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -1677,7 +1677,7 @@
  },
  {
   "name": "eval_featurescript",
-  "description": "Evaluate a FeatureScript expression in a Part Studio (read-only, for querying geometry)",
+  "description": "Evaluate a FeatureScript expression in a Part Studio (read-only, for querying geometry). Needs the API",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -1969,7 +1969,7 @@
  },
  {
   "name": "set_instance_position",
-  "description": "Set an instance to an ABSOLUTE position in inches (unlike transform_instance which is relative). Resets rotation to identity. Note: fails on fixed/grounded instances (API returns 400).",
+  "description": "Set an instance to an ABSOLUTE position in inches (unlike transform_instance which is relative). Resets rotation to identity. Note: fails on fixed/grounded instances. With the API off, parts mated or grouped to it move along and are listed.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -2015,7 +2015,7 @@
  },
  {
   "name": "align_instance_to_face",
-  "description": "Position source instance flush against a face of target instance. Faces: front (min Y), back (max Y), left (min X), right (max X), bottom (min Z), top (max Z). Only moves the perpendicular axis; other axes stay unchanged.",
+  "description": "Position source instance flush against a face of target instance. Faces: front (min Y), back (max Y), left (min X), right (max X), bottom (min Z), top (max Z). Only moves the perpendicular axis; other axes stay unchanged. With the API off, parts mated or grouped to it move along and are listed.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -2121,7 +2121,7 @@
  },
  {
   "name": "get_face_coordinate_system",
-  "description": "Query the true outward-facing coordinate system for a face on an assembly instance. Returns the guaranteed outward normal (Z-axis), tangent axes (X/Y), and origin. More reliable than body details normals. Use this to verify face orientations before creating mates.",
+  "description": "Query the true outward-facing coordinate system for a face on an assembly instance. Returns the guaranteed outward normal (Z-axis), tangent axes (X/Y), and origin. More reliable than body details normals. Use this to verify face orientations before creating mates. Needs the API.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -2157,7 +2157,7 @@
  },
  {
   "name": "get_feature_outline",
-  "description": "Short, readable list of a Part Studio's features in tree order: name, type, ID, dimensions, which sketches or features each one uses, and which parts it made holes or other faces on (only faces still there in the finished model). Start here before renaming or editing features, then use explain_feature on any that are still unclear; get_features returns the full raw JSON instead.",
+  "description": "Short, readable list of a Part Studio's features in tree order: name, type, ID, dimensions, which sketches or features each one uses, and which parts it made holes or other faces on (only faces still there in the finished model). Start here before renaming or editing features, then use explain_feature on any that are still unclear; get_features returns the full raw JSON instead. With the API off, it only lists names, types, IDs, folders and problems.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -2183,7 +2183,7 @@
  },
  {
   "name": "get_assembly_outline",
-  "description": "Short, readable outline of an assembly: instances with IDs (standard hardware such as bolts and nuts listed separately, copies together), the group each is in, and which parts every mate connects. Start here before grouping or renaming.",
+  "description": "Short, readable outline of an assembly: instances with IDs (standard hardware such as bolts and nuts listed separately, copies together), the group each is in, and which parts every mate connects. Start here before grouping or renaming. With the API off, it only lists instances and mates with their names, types, IDs and problems.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -2209,7 +2209,7 @@
  },
  {
   "name": "rename_features",
-  "description": "Rename existing features in a Part Studio (sketches, extrudes, holes...) or groups and mate connectors in an Assembly. Only the names change. Up to 25 per call. Most mates can't be renamed: Onshape's API would break them, so they are refused and left untouched. A name containing '#', such as '#featureName', is generated by Onshape and renaming replaces it with fixed text. Variables ('###name = #value') are refused. To rename many things in a Part Studio, use apply_renames, which checks and can undo.",
+  "description": "Rename existing features in a Part Studio (sketches, extrudes, holes...) or groups and mate connectors in an Assembly. Only the names change. Up to 25 per call. With the API on, most mates can't be renamed: it would break them, so they are refused and left untouched. A name containing '#', such as '#featureName', is generated by Onshape and renaming replaces it with fixed text. Variables ('###name = #value') are refused. To rename many things in a Part Studio, use apply_renames, which checks and can undo.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -2357,7 +2357,7 @@
  },
  {
   "name": "create_group",
-  "description": "Create a named group of instances in an assembly, e.g. a set of bolts and nuts. This is Onshape's Group mate: members are locked in their current positions relative to each other, so only group things that don't move against each other. It appears in the mate list, not as a folder in the instance list (the API can't make folders).",
+  "description": "Create a named group of instances in an assembly, e.g. a set of bolts and nuts. This is Onshape's Group mate: members are locked in their current positions relative to each other, so only group things that don't move against each other. It appears in the mate list, not as a folder in the instance list. For folders, use apply_folders.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -2529,7 +2529,7 @@
  },
  {
   "name": "compare_assembly",
-  "description": "Prove what moved in an assembly between two moments: compares the position and rotation of every part, including those in subassemblies, and lists parts added or removed and mates that newly broke. Call it without 'before' ahead of an edit to get the current state's ID, then again with that ID afterwards. If you didn't, the same call lists recent edits, and Onshape can still compare against any of them. Doesn't change the model.",
+  "description": "Prove what moved in an assembly between two moments: compares the position and rotation of every part, including those in subassemblies, and lists parts added or removed and mates that newly broke. Call it without 'before' ahead of an edit to get the current state's ID, then again with that ID afterwards. With the API on, the same call also lists recent edits to compare against. With it off, only states that this server exported since it started can be compared. Doesn't change the model.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -2563,7 +2563,7 @@
  },
  {
   "name": "create_version",
-  "description": "Save the whole document as a named version, a restore point to make before big edits. The user can restore it from Onshape's version history. Also returns the state ID to pass to compare_assembly as 'before'. Versions are permanent: Onshape can't delete them, so make one per piece of work, not per edit.",
+  "description": "Save the whole document as a named version, a restore point to make before big edits. The user can restore it from Onshape's version history. With the API on, it also returns the state ID to pass to compare_assembly as 'before'. Versions are permanent: Onshape can't delete them, so make one per piece of work, not per edit.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -2594,7 +2594,7 @@
  },
  {
   "name": "apply_assembly_changes",
-  "description": "Safely create groups, delete mates, connectors or groups, and delete, suppress or unsuppress instances (such as leftover nuts) in an assembly, all in one call. Use this instead of repeated create_group and delete_feature calls, e.g. to swap mates for groups. Also delete the mates between members of a new group, or Onshape gives the group an error, and the mates that hold an instance you delete. If a step fails, any other part moves, or another mate breaks, the assembly is put back as it was and the result says which step caused it. Set checkOnly to see the warnings without changing anything.",
+  "description": "Safely create groups, delete mates, connectors or groups, and delete, suppress or unsuppress instances (such as leftover nuts) in an assembly, all in one call. Use this instead of repeated create_group and delete_feature calls, e.g. to swap mates for groups. Also delete the mates between members of a new group, or Onshape gives the group an error, and the mates that hold an instance you delete. If a step fails, any other part moves, or another mate breaks, the assembly is put back as it was and the result says which step caused it. Set checkOnly to see the warnings without changing anything. With the API off, checkOnly can't warn about conflicts or parts that would come loose, and mates aren't checked when parts are suppressed.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -2790,7 +2790,7 @@
  },
  {
   "name": "get_part_outline",
-  "description": "Readable list of a Part Studio's parts, to work out what each one is before naming it: size, volume, holes and faces, the features that shaped it, and which assemblies in the document use it, how many copies and what it is mated or grouped with. Features that leave no faces of their own, such as moves, aren't listed; use explain_feature for those. Makes one request per assembly in the document.",
+  "description": "Readable list of a Part Studio's parts, to work out what each one is before naming it: size, volume, holes and faces, the features that shaped it, and which assemblies in the document use it, how many copies and what it is mated or grouped with. Features that leave no faces of their own, such as moves, aren't listed; use explain_feature for those. With the API on, it makes one request per assembly in the document. With it off, it leaves out where parts are used.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -2875,7 +2875,7 @@
  },
  {
   "name": "get_mass_properties",
-  "description": "Mass and center of gravity of an Assembly or Part Studio, e.g. for a rocket's stability check. Every part needs a material set in Onshape first: parts without one are named, and the result is then marked INCOMPLETE and must not be relied on. Positions are measured from the assembly's or Part Studio's origin.",
+  "description": "Mass and center of gravity of an Assembly or Part Studio, e.g. for a rocket's stability check. Every part needs a material set in Onshape first: parts without one are named, and the result is then marked INCOMPLETE and must not be relied on. Positions are measured from the assembly's or Part Studio's origin. Needs the API.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -2910,7 +2910,7 @@
  },
  {
   "name": "check_hole_fit",
-  "description": "Compare every screw, bolt and nut in an assembly, including subassemblies, with the holes it sits in. Finds holes too small for the screw to pass through, such as 2.9 mm for M3, tight or off-center ones, and fasteners with no hole. Sizes are judged by ISO 273 for M1.6 to M12, and approximately for others. Makes one request per Part Studio. Doesn't change the model.",
+  "description": "Compare every screw, bolt and nut in an assembly, including subassemblies, with the holes it sits in. Finds holes too small for the screw to pass through, such as 2.9 mm for M3, tight or off-center ones, and fasteners with no hole. Sizes are judged by ISO 273 for M1.6 to M12, and approximately for others. With the API on, it makes one request per Part Studio. Doesn't change the model.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -3015,7 +3015,7 @@
  },
  {
   "name": "delete_features",
-  "description": "Safely delete several features from a Part Studio in one call (up to 40). Refuses if a feature that stays uses one of them. If a deletion fails or a remaining feature breaks, the Part Studio is put back as it was. Says which parts changed or disappeared. Use checkOnly to see what depends on them without changing anything. In an assembly, use apply_assembly_changes instead.",
+  "description": "Safely delete several features from a Part Studio in one call (up to 40). With the API on, it refuses if a feature that stays uses one of them. If a deletion fails or a remaining feature breaks, the Part Studio is put back as it was. Says which parts changed or disappeared. Use checkOnly to see what would be deleted without changing anything. In an assembly, use apply_assembly_changes instead.",
   "inputSchema": {
    "type": "object",
    "properties": {

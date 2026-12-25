@@ -64,6 +64,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The server works through Onshape's web page by default and makes no API-key calls. Set
+  `ONSHAPE_API_ENABLED=1` to use the REST API instead. The README lists what works differently.
+  `get_mass_properties`, `get_face_coordinate_system` and `eval_featurescript` still need the API.
 - The Python version is frozen. It stays as a fallback and as the reference for the Rust tests.
 
 ### Fixed
