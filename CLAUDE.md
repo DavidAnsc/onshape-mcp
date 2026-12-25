@@ -32,6 +32,8 @@ The schemas are in `rust/tools.json`, and `rust/src/server.rs` serves them over 
 
 **Folders** (`rust/src/browser/`, Rust only): Onshape's API can't make them, so these tools drive its web page through ChromeDriver. Everything that depends on the page is in `rust/src/browser/`: `page.rs` has the shared clicking and typing, and the other files and scripts each cover one list or dialog. In a Part Studio, Onshape also takes every feature between the first and last selected one.
 
+**Measuring** (`rust/src/browser/probe.rs`): the "MCP probe" custom feature in `rust/src/browser/scripts/mcp_tools.fs` prints measurements from its dialog, which is always cancelled. Onshape runs the installed copy, so after changing the script, update it in Onshape and create a new version.
+
 **Units**: tool inputs and outputs are inches and degrees, while Onshape's transforms and geometry are in meters. Transforms are 16-element row-major matrices.
 
 **Feature JSON pitfalls**:

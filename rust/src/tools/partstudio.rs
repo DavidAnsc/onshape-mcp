@@ -2,11 +2,12 @@
 
 use std::collections::HashMap;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::organize::browser_outline;
 use super::{Args, Context, ids};
 use crate::analysis::METERS_TO_INCHES;
+use crate::analysis::explain::limits;
 use crate::analysis::geometry::Vec3;
 use crate::api::partstudio::PartStudioManager;
 use crate::error::Result;
@@ -88,10 +89,59 @@ pub async fn evaluate(context: &Context, args: &Args) -> Result<String> {
   ))
 }
 
+/// The box around every solid that the browser measured.
+fn solid_bounds(measured: &Value) -> Option<Value> {
+  let bodies = measured.at("bodies").as_object()?.values();
+  let solids = bodies.filter(|body| body.text("type") == "solid");
+  let boxes = solids.filter_map(limits);
+  let all = boxes.reduce(|a, b| {
+    std::array::from_fn(|i| {
+      if i < 3 {
+        a[i].min(b[i])
+      } else {
+        a[i].max(b[i])
+      }
+    })
+  })?;
+  Some(json!({"minCorner": all[..3], "maxCorner": all[3..]}))
+}
+
+/// What the browser measured, like the API's body details.
+fn body_details(measured: &Value) -> Value {
+  let point = |value: &Value| {
+    let axis = |i: usize| value.get(i).and_then(Value::as_f64).unwrap_or(0.0) + 0.0; // -0 becomes 0
+    json!({"x": axis(0), "y": axis(1), "z": axis(2)})
+  };
+  let face = |face: &Value| {
+    let mut surface = json!({"type": face.at("kind"), "radius": face.at("radius")});
+    for key in ["origin", "normal"] {
+      surface[key] = point(face.at(key));
+    }
+    json!({"id": face.at("id"), "surface": surface})
+  };
+  let bodies = measured.at("bodies").as_object().into_iter().flatten();
+  let bodies = bodies.map(|(id, body)| {
+    let faces: Vec<Value> = body.list("surfaces").iter().map(face).collect();
+    json!({"id": id, "type": body.at("type"), "faces": faces})
+  });
+  json!({"bodies": bodies.collect::<Vec<_>>()})
+}
+
 pub async fn get_bounding_box(context: &Context, args: &Args) -> Result<String> {
+  let ids = ids(args)?;
+  if !context.client.api_enabled() {
+    let measured = context.browser.measure(ids, &[], false).await?;
+    let Some(bounds) = solid_bounds(&measured) else {
+      return Ok("No solid parts found in Part Studio".into());
+    };
+    return Ok(format!(
+      "Bounding box, in meters:\n{}",
+      pyfmt::dumps(&bounds, Some(2), true)
+    ));
+  }
   let manager = PartStudioManager(&context.client);
   let script = include_str!("../api/scripts/bounding_box.fs").trim_end();
-  let result = manager.evaluate(ids(args)?, script).await?;
+  let result = manager.evaluate(ids, script).await?;
   Ok(format!(
     "Bounding box:\n{}",
     pyfmt::dumps(&result, Some(2), true)
@@ -222,8 +272,14 @@ fn describe_body(body: &Value) -> String {
 }
 
 pub async fn get_body_details(context: &Context, args: &Args) -> Result<String> {
-  let manager = PartStudioManager(&context.client);
-  let result = manager.get_body_details(ids(args)?).await?;
+  let ids = ids(args)?;
+  let result = if context.client.api_enabled() {
+    PartStudioManager(&context.client)
+      .get_body_details(ids)
+      .await?
+  } else {
+    body_details(&context.browser.measure(ids, &[], true).await?)
+  };
   let bodies = result.list("bodies");
   if bodies.is_empty() {
     return Ok("No bodies found in Part Studio.".into());

@@ -7,6 +7,7 @@ pub mod folders;
 mod memory;
 mod page;
 mod parts;
+mod probe;
 mod sign_in;
 mod tabs;
 mod variables;

@@ -150,6 +150,10 @@ pub fn has_browser_route(name: &str, arguments: &Args) -> bool {
     | "get_assembly_outline"
     | "get_feature_outline"
     | "get_parts"
+    | "get_body_details"
+    | "get_bounding_box"
+    | "get_part_outline"
+    | "explain_feature"
     | "get_elements" => true,
     // The page doesn't show when a document was created.
     "list_documents" => arguments.text("sortBy") != "createdAt",
