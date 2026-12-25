@@ -5,9 +5,12 @@ use std::collections::HashMap;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use rmcp::model::ContentBlock;
+use serde_json::Value;
 
+use super::parts::read_features;
 use super::section::default_plane;
-use super::{Args, Content, Context, ids, texts};
+use super::{Args, Content, Context, ids, model, texts};
+use crate::analysis::exported::describe_unmatched;
 use crate::analysis::geometry::Vec3;
 use crate::analysis::outline::feature_names;
 use crate::analysis::section::{render_section, view_rotation};
@@ -49,15 +52,20 @@ async fn capture_or_fail(context: &Context, args: &Args) -> Result<Content> {
   }
   let view = args.text("view");
   let rotation = view_rotation(if view.is_empty() { "iso" } else { view })?;
-  let (organize, history) = (
-    OrganizeManager(&context.client),
-    HistoryManager(&context.client),
-  );
-  let (feature_list, parts) = tokio::join!(
-    organize.get_features(ids, ElementType::PartStudio),
-    history.get_part_names(ids)
-  );
-  let (features, parts) = (feature_names(&feature_list?), parts?);
+  let history = HistoryManager(&context.client);
+  let in_browser = !context.client.api_enabled();
+  let (feature_list, parts) = if in_browser {
+    let feature_list = read_features(context, ids).await?;
+    (feature_list, context.browser.part_names(ids).await?)
+  } else {
+    let organize = OrganizeManager(&context.client);
+    let (feature_list, parts) = tokio::join!(
+      organize.get_features(ids, ElementType::PartStudio),
+      history.get_part_names(ids)
+    );
+    (feature_list?, parts?)
+  };
+  let features = feature_names(&feature_list);
   let chosen: Vec<&str> = items
     .iter()
     .map(String::as_str)
@@ -75,6 +83,8 @@ async fn capture_or_fail(context: &Context, args: &Args) -> Result<Content> {
   let colors: HashMap<&str, (&str, Vec3)> = items.iter().map(String::as_str).zip(PALETTE).collect();
   let made = if chosen.is_empty() {
     Default::default()
+  } else if in_browser {
+    context.browser.measure(ids, &chosen, false).await?
   } else {
     history.measure(ids, &chosen, -1).await?
   };
@@ -84,9 +94,19 @@ async fn capture_or_fail(context: &Context, args: &Args) -> Result<Content> {
     let faces = made.list(item).iter();
     face_colors.extend(faces.map(|face| (face.text("id"), colors[item].1)));
   }
-  let mut bodies = SectionManager(&context.client)
-    .get_part_studio_bodies(ids.0, ids.1, ids.2, &[])
-    .await?;
+  let mut unmatched = None;
+  let mut bodies = if in_browser {
+    let model = model::export(context, ids, "partstudio", true).await?;
+    let faces = chosen.iter().flat_map(|item| made.list(item));
+    let faces: Vec<Value> = faces.cloned().collect();
+    let bodies = model.geometry()?.with_face_ids(&faces);
+    unmatched = describe_unmatched(&faces, &bodies);
+    bodies
+  } else {
+    SectionManager(&context.client)
+      .get_part_studio_bodies(ids.0, ids.1, ids.2, &[])
+      .await?
+  };
   if bodies.is_empty() {
     return Err(Error::value("there is no geometry to show"));
   }
@@ -118,6 +138,7 @@ async fn capture_or_fail(context: &Context, args: &Args) -> Result<Content> {
     lines.push("Not shown, because the finished model has no faces of theirs:".into());
     lines.extend(absent);
   }
+  lines.extend(unmatched);
   let mut planes = Vec::new();
   if !plane.is_empty() {
     let position = args.at("position").as_f64();

@@ -296,6 +296,8 @@ async fn replay(
     client: OnshapeClient::new("key", "secret", &base, timeout).unwrap(),
     heavy: Semaphore::new(1),
     export_waits: vec![Duration::ZERO; 6],
+    exports: Default::default(),
+    models: Default::default(),
     browser: Arc::new(Browser::new(None)),
   });
   let result = server.run(&tool, Some(&arguments)).await;

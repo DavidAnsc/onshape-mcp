@@ -3,6 +3,7 @@
 //! It only runs while it is needed, for one job at a time, and never uses more memory than allowed.
 
 mod documents;
+mod export;
 pub mod folders;
 mod memory;
 mod page;
@@ -13,6 +14,7 @@ mod tabs;
 mod variables;
 
 pub use documents::ListedDocument;
+pub use export::{Export, ExportedFile};
 pub(crate) use tabs::tab_icon;
 
 use std::fs::Permissions;

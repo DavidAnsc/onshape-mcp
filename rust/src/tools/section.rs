@@ -2,13 +2,14 @@
 
 use std::collections::HashSet;
 use std::path::Path;
+use std::sync::Arc;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use rmcp::model::ContentBlock;
 use serde_json::Value;
 
-use super::{Args, Content, Context, ids, text_or};
+use super::{Args, Content, Context, ids, model, text_or};
 use crate::analysis::assembly_parts::{PartPath, placed_parts};
 use crate::analysis::section::{Body, Plane, render_section, view_rotation};
 use crate::api::assemblies::AssemblyManager;
@@ -18,9 +19,45 @@ use crate::error::{Error, Result, file_error};
 use crate::json::{Json, truthy};
 
 pub const METERS_PER_INCH: f64 = 0.0254;
+const MOST_PIXELS: u64 = 2000;
+
+/// Draw what the browser exported, because the page's own picture isn't drawn there.
+async fn capture_exported(context: &Context, args: &Args, kind: &str) -> Result<Content> {
+  let rotation = view_rotation(text_or(args, "view", "iso"))?;
+  let icon = if kind == "assemblies" {
+    "assembly"
+  } else {
+    "partstudio"
+  };
+  let hidden = args.at("showAllParts").as_bool().unwrap_or(true);
+  let model = model::export(context, ids(args)?, icon, hidden).await?;
+  let bodies: Vec<Body> = model.geometry()?.bodies.values().cloned().collect();
+  if bodies.is_empty() {
+    return Err(Error::value("There is no geometry to show"));
+  }
+  let size = |key: &str, default: u64| {
+    let size = args.at(key).as_u64().unwrap_or(default);
+    size.clamp(1, MOST_PIXELS) as usize
+  };
+  let (width, height) = (size("outputWidth", 800), size("outputHeight", 600));
+  let image = context
+    .heavy(move || render_section(&bodies, &[], &rotation, width, height))
+    .await??;
+  let mut content = vec![ContentBlock::image(STANDARD.encode(&image), "image/png")];
+  let output = args.text("outputPath");
+  if !output.is_empty() {
+    save(Path::new(output), &image)?;
+    content.push(ContentBlock::text(format!("Saved to {output}")));
+  }
+  Ok(content)
+}
 
 /// Get Onshape's own screenshot of "partstudios" or "assemblies".
 pub async fn capture_plain(context: &Context, args: &Args, kind: &str) -> Content {
+  if !context.client.api_enabled() {
+    let result = capture_exported(context, args, kind).await;
+    return result.unwrap_or_else(|error| super::report(Err(error), "capturing screenshot", "."));
+  }
   let size = |key: &str, default: &str| args.shown(key, default);
   let options = [
     ("outputWidth", size("outputWidth", "800")),
@@ -95,9 +132,20 @@ async fn capture_or_fail(context: &Context, args: &Args) -> Result<Content> {
   let mut missing = 0;
   let mut bodies;
   if element_type == "ASSEMBLY" {
-    let definition = AssemblyManager(&context.client)
-      .get_assembly_definition((did, wid, eid), &[], None)
-      .await?;
+    let show_all = args.get("showAllParts").is_none_or(truthy);
+    let model = if context.client.api_enabled() {
+      None
+    } else {
+      Some(model::export(context, (did, wid, eid), "assembly", show_all).await?)
+    };
+    let definition = match &model {
+      Some(model) => model.definition.clone(),
+      None => {
+        let assemblies = AssemblyManager(&context.client);
+        let ids = (did, wid, eid);
+        Arc::new(assemblies.get_assembly_definition(ids, &[], None).await?)
+      }
+    };
     let paths: Vec<PartPath> = hide
       .iter()
       .map(|item| {
@@ -111,12 +159,22 @@ async fn capture_or_fail(context: &Context, args: &Args) -> Result<Content> {
     let unknown = hide.iter().zip(&paths);
     let unknown = unknown.filter(|(_, path)| !parts.iter().any(|part| part.path.starts_with(path)));
     refuse_unknown(unknown.map(|(item, _)| *item).collect())?;
-    let show_all = args.get("showAllParts").is_none_or(truthy);
-    (bodies, missing) = sections
-      .get_assembly_bodies(did, &definition, show_all, &paths)
-      .await?;
+    if let Some(model) = &model {
+      let shown = model.geometry()?.bodies.iter();
+      let shown = shown.filter(|(own, _)| !paths.iter().any(|path| own.starts_with(path)));
+      bodies = shown.map(|(_, body)| body.clone()).collect();
+    } else {
+      (bodies, missing) = sections
+        .get_assembly_bodies(did, &definition, show_all, &paths)
+        .await?;
+    }
   } else {
-    bodies = sections.get_part_studio_bodies(did, wid, eid, &[]).await?;
+    bodies = if context.client.api_enabled() {
+      sections.get_part_studio_bodies(did, wid, eid, &[]).await?
+    } else {
+      let model = model::export(context, (did, wid, eid), "partstudio", true).await?;
+      model.geometry()?.bodies.values().cloned().collect()
+    };
     let known: HashSet<&str> = bodies
       .iter()
       .map(|body| body.mesh.part_id.as_str())

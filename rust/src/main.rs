@@ -95,6 +95,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     client,
     heavy: Semaphore::new(1),
     export_waits: EXPORT_WAITS.to_vec(),
+    exports: Default::default(),
+    models: Default::default(),
     browser: browser.clone(),
   });
   if !http {

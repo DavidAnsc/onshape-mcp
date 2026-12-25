@@ -64,7 +64,17 @@ With REST disabled, `list_documents`, `search_documents`, `get_document` and `ge
 
 With REST disabled, `get_variables` can read names, expressions, and descriptions from a standalone Variable Studio table. The REST route covers other tab types and tables whose values the browser cannot verify. `get_features` and `get_feature_outline` can read the feature tree, folders, names, types, IDs, and visible states. The REST route adds feature parameters, references, and created geometry. `get_assembly_features` and `get_assembly_outline` read the visible instance and mate tree, with mate types, in browser mode. The REST route adds mate endpoints, hardware details, and group membership. `get_parts` reads part names and IDs when the browser can verify the complete Parts list. The REST route adds body type and state.
 
-With REST disabled, `get_body_details`, `get_bounding_box`, `get_part_outline` and `explain_feature` measure the model with a custom feature. See [Measuring](#measuring) for its one-time setup. `get_part_outline` leaves out which assemblies use each part. `explain_feature` only describes the faces a feature made that are still in the finished model, without a picture. `eval_featurescript` always uses REST.
+With REST disabled, `get_body_details`, `get_bounding_box`, `get_part_outline` and `explain_feature` measure the model with a custom feature. See [Measuring](#measuring) for its one-time setup. `get_part_outline` leaves out which assemblies use each part. `explain_feature` only describes the faces a feature made that are still in the finished model. `eval_featurescript` always uses REST.
+
+With REST disabled, `export_part_studio` and `export_assembly` use the page's export dialog, and `download_export` saves the file. The server keeps the last five exports until they are saved or it restarts.
+
+With REST disabled, these tools export the tab as glTF and work on that file: `get_assembly`, `get_assembly_positions`, `check_assembly_interference`, `check_hole_fit`, `compare_assembly`, `inspect_assembly_occurrence`, `measure_occurrence_faces` and the `capture_*` tools. The differences from REST are:
+
+- Every call exports again, which can take over a minute for a large assembly. The occurrence tools reuse the last export if they get its `assembly.state` as `assemblyState`.
+- Sizes and gaps come from a fine mesh. Planes and cylinders are recognized in it, so their measurements are close to exact.
+- `compare_assembly` can only compare states that this server exported. Call it without `before` first to get one.
+- Face IDs from `inspect_assembly_occurrence` only work in the occurrence tools, with the same state. Mates aren't included.
+- Named views, versions, configurations and `get_face_coordinate_system` need REST.
 
 `get_folders` and `apply_folders` use the Onshape page. `apply_folders` with `checkOnly` can preview changes in browser mode. Applying changes requires REST for save checks, verification, and rollback.
 
@@ -223,7 +233,7 @@ All sketch tools support `plane` (Front/Top/Right) and `name` parameters. Dimens
 - `rust/src/server.rs` loads the tool schemas from `rust/tools.json` and handles MCP requests.
 - `rust/src/tools/` implements the tool handlers.
 - `rust/src/api/` wraps Onshape REST calls. `rust/src/builders/` builds feature JSON, and `rust/src/analysis/` computes model geometry and relationships.
-- `rust/src/browser/` drives Chrome to read, measure and organize without REST.
+- `rust/src/browser/` drives Chrome to read, measure, export and organize without REST.
 - `parity/cases/` holds tool calls and mock Onshape responses for regression testing.
 
 ## Examples

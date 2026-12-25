@@ -1,10 +1,12 @@
 //! Tools for reading an assembly, and for adding and moving instances.
 
+use std::sync::Arc;
+
 use serde_json::Value;
 
 use super::organize::browser_outline;
 use super::reasons::{assembly_reasons, is_problem};
-use super::{Args, Context, ids};
+use super::{Args, Context, ids, model};
 use crate::analysis::METERS_TO_INCHES;
 use crate::analysis::assembly_parts::{PlacedPart, matrix, placed_parts};
 use crate::analysis::face_cs::{FaceCoordinateSystem, extract_mc_coordinate_system};
@@ -33,10 +35,15 @@ pub async fn create(context: &Context, args: &Args) -> Result<String> {
 }
 
 pub async fn get(context: &Context, args: &Args) -> Result<String> {
-  let manager = AssemblyManager(&context.client);
-  let definition = manager
-    .get_assembly_definition(ids(args)?, &[], None)
-    .await?;
+  let ids = ids(args)?;
+  let definition = if context.client.api_enabled() {
+    let manager = AssemblyManager(&context.client);
+    Arc::new(manager.get_assembly_definition(ids, &[], None).await?)
+  } else {
+    model::export(context, ids, "assembly", true)
+      .await?
+      .definition
+  };
   let instances = definition.at("rootAssembly").list("instances");
   if instances.is_empty() {
     return Ok("No instances found in assembly".into());
@@ -101,6 +108,16 @@ pub async fn transform(context: &Context, args: &Args) -> Result<String> {
 
 pub async fn get_positions(context: &Context, args: &Args) -> Result<String> {
   let ids = ids(args)?;
+  if !context.client.api_enabled() {
+    let model = model::export(context, ids, "assembly", true).await?;
+    let parts = placed_parts(&model.definition, true);
+    let boxes = model.geometry()?.boxes();
+    let report = positioning::report(&parts, &boxes, &Default::default());
+    return Ok(format!(
+      "{report}\n\nMeasured on an exported mesh, so sizes of parts with other curves than \
+       cylinders can be a few thousandths of an inch too small."
+    ));
+  }
   let params = [("includeNonSolids", "true".to_string())];
   let definition = AssemblyManager(&context.client)
     .get_assembly_definition(ids, &params, None)

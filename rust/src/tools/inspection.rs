@@ -1,6 +1,7 @@
 //! Read an assembly occurrence, show it in context, or measure selected faces.
 
 use std::collections::{HashMap, HashSet, hash_map::Entry};
+use std::sync::Arc;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -9,13 +10,15 @@ use rmcp::model::ContentBlock;
 use serde_json::{Map, Value, json};
 
 use super::highlight::OTHERS;
-use super::{Args, Content, Context, text_or};
+use super::{Args, Content, Context, model, text_or};
 use crate::analysis::assembly_parts::{
   PartPath, PartSource, PlacedPart, definition_key, part_source, path_of, verified_parts,
 };
 use crate::analysis::connections::feature_name;
+use crate::analysis::exported::Geometry;
 use crate::analysis::face_gap::{CONTACT_EPSILON, closest};
 use crate::analysis::geometry::{Mat4, Vec3, cross, dot, norm, normalized, sub, transform};
+use crate::analysis::interference::{check_overlap, get_world_aabb};
 use crate::analysis::section::{
   Body, HIGHLIGHT_COLOR, Plane, Triangle, render_section, view_rotation,
 };
@@ -32,6 +35,7 @@ const CANDIDATE_PAGE_SIZE: usize = 30;
 
 struct AssemblyTarget {
   document: String,
+  workspace: String, // empty for versions and past states
   state: String,
   element: String,
   configuration: String,
@@ -78,6 +82,7 @@ impl AssemblyTarget {
       .unwrap_or_default();
     Ok(Self {
       document: document.into(),
+      workspace: if kind == "w" { state_id } else { "" }.into(),
       state: state.into(),
       element: element.into(),
       configuration: if configuration == "default" {
@@ -105,14 +110,19 @@ fn valid_id(id: &str) -> bool {
 
 struct Inspection {
   target: AssemblyTarget,
-  definition: Value,
+  definition: Arc<Value>,
   parts: Vec<PlacedPart>,
   unresolved: Vec<PartPath>,
+  /// The shapes of the parts, if the browser exported them.
+  exported: Option<Arc<Geometry>>,
 }
 
 impl Inspection {
   async fn open(context: &Context, args: &Args) -> Result<Self> {
     let mut target = AssemblyTarget::parse(args)?;
+    if !context.client.api_enabled() {
+      return Self::open_in_browser(context, target).await;
+    }
     if let Some(workspace) = target.state.strip_prefix("w/") {
       let state = DocumentManager(&context.client)
         .get_current_microversion(&target.document, workspace)
@@ -138,10 +148,67 @@ impl Inspection {
     let (parts, unresolved) = verified_parts(&definition);
     Ok(Self {
       target,
-      definition,
+      definition: Arc::new(definition),
       parts,
       unresolved,
+      exported: None,
     })
+  }
+
+  /// Export the assembly, or use an earlier export if the target has its state.
+  async fn open_in_browser(context: &Context, mut target: AssemblyTarget) -> Result<Self> {
+    if !target.configuration.is_empty() || target.workspace.is_empty() {
+      return Err(Error::value(
+        "Without API access, only the default configuration in a workspace (/w/ in the URL) can \
+         be inspected.",
+      ));
+    }
+    let ids = (
+      target.document.as_str(),
+      target.workspace.as_str(),
+      target.element.as_str(),
+    );
+    let model = match target.state.strip_prefix("m/") {
+      Some(state) => model::find(context, ids, state)?,
+      None => model::export(context, ids, "assembly", true).await?,
+    };
+    let exported = Some(model.geometry()?.clone());
+    target.state = format!("m/{}", model.state);
+    let (parts, unresolved) = verified_parts(&model.definition);
+    Ok(Self {
+      target,
+      definition: model.definition,
+      parts,
+      unresolved,
+      exported,
+    })
+  }
+
+  /// The parts whose boxes overlap a part's box, for exports, which don't say what is mated.
+  fn nearby(&self, part: &PlacedPart) -> HashSet<PartPath> {
+    let Some(exported) = &self.exported else {
+      return HashSet::new();
+    };
+    let boxes = exported.boxes();
+    let place = |part: &PlacedPart| {
+      let own = boxes.get(&part.path)?;
+      Some(get_world_aabb(own, &part.transform))
+    };
+    let Some(own) = place(part) else {
+      return HashSet::new();
+    };
+    let others = self.parts.iter().filter(|other| other.path != part.path);
+    let near =
+      others.filter(|other| place(other).is_some_and(|b| check_overlap(&own, &b).is_some()));
+    near.map(|other| other.path.clone()).collect()
+  }
+
+  /// Make sure that a part's geometry can be read.
+  fn check_source(&self, part: &PlacedPart) -> Result<()> {
+    if self.exported.is_some() {
+      return Ok(());
+    }
+    self.source(part).map(drop)
   }
 
   fn part(&self, value: &Value) -> Result<&PlacedPart> {
@@ -161,6 +228,11 @@ impl Inspection {
   }
 
   fn source(&self, part: &PlacedPart) -> Result<PartSource> {
+    if self.exported.is_some() {
+      return Err(Error::value(
+        "Finding a part's Part Studio needs API access.",
+      ));
+    }
     let source = part_source(&self.target.document, "", &part.instance);
     if !part.is_known() || source.state == "w/" {
       return Err(Error::value(format!(
@@ -232,6 +304,14 @@ impl Inspection {
   }
 
   async fn faces(&self, context: &Context, part: &PlacedPart) -> Result<Value> {
+    if let Some(exported) = &self.exported {
+      let surfaces = exported.surfaces.get(&part.path);
+      let surfaces =
+        surfaces.ok_or_else(|| Error::value("The export has no shape for this part."))?;
+      let faces = surfaces.iter();
+      let faces = faces.map(|face| (face.text("id").to_string(), face.clone()));
+      return Ok(Value::Object(faces.collect()));
+    }
     let source = self.source(part)?;
     let result = HistoryManager(&context.client)
       .inspect_faces(&source, part.part_id())
@@ -246,6 +326,16 @@ impl Inspection {
   }
 
   async fn meshes(&self, context: &Context, parts: Vec<PlacedPart>) -> PlacedBodies {
+    if let Some(exported) = &self.exported {
+      let bodies = parts.iter().filter_map(|part| {
+        let body = exported.bodies.get(&part.path)?;
+        Some((part.path.clone(), body.clone()))
+      });
+      return PlacedBodies {
+        bodies: bodies.collect(),
+        problems: HashMap::new(),
+      };
+    }
     SectionManager(&context.client)
       .get_placed_bodies(&self.target.document, &parts)
       .await
@@ -359,6 +449,13 @@ pub async fn inspect(context: &Context, args: &Args) -> Result<String> {
     "connections": connections, "mateNeighbors": neighbors,
     "unresolvedOccurrencePaths": assembly.unresolved,
   });
+  if assembly.exported.is_some() {
+    result["connectionsIssue"] = json!(
+      "Mates need API access. get_assembly_outline lists their names, and mateNeighbors has none."
+    );
+    result["faceIdsNote"] =
+      json!("Face IDs are only for measuring and viewing this state. Other tools don't know them.");
+  }
   if truthy(args.at("includeFaces")) {
     match assembly.faces(context, part).await {
       Ok(faces) => {
@@ -396,7 +493,7 @@ pub async fn capture(context: &Context, args: &Args) -> Result<Content> {
   let rotation = view_rotation(text_or(args, "view", "iso"))?;
   let assembly = Inspection::open(context, args).await?;
   let selected = assembly.part(args.at("occurrencePath"))?;
-  assembly.source(selected)?;
+  assembly.check_source(selected)?;
   let explicit = args
     .list("contextPaths")
     .iter()
@@ -419,12 +516,16 @@ pub async fn capture(context: &Context, args: &Args) -> Result<Content> {
   let mut included = HashSet::from([&selected.path]);
   let mut notes = Vec::new();
   if anchor.path != selected.path {
-    assembly.source(anchor)?;
+    assembly.check_source(anchor)?;
     parts.push(anchor.clone());
     included.insert(&anchor.path);
   }
   let maximum_neighbors = 8;
-  let (_, neighbors) = assembly.connections(selected);
+  let neighbors = if assembly.exported.is_some() {
+    assembly.nearby(selected)
+  } else {
+    assembly.connections(selected).1
+  };
   let automatic: Vec<_> = assembly
     .parts
     .iter()
@@ -434,7 +535,12 @@ pub async fn capture(context: &Context, args: &Args) -> Result<Content> {
     .collect();
   let isolate = truthy(args.at("isolate"));
   if !isolate && explicit.is_empty() && automatic.len() > maximum_neighbors {
-    notes.push(json!({"note": "Automatic context limited to the first eight mate neighbors. Pass contextPaths to choose specific parts."}));
+    let kind = if assembly.exported.is_some() {
+      "parts nearby"
+    } else {
+      "mate neighbors"
+    };
+    notes.push(json!({"note": format!("Automatic context limited to the first eight {kind}. Pass contextPaths to choose specific parts.")}));
   }
   let extras: Vec<&PlacedPart> = if isolate {
     Vec::new()
@@ -445,8 +551,8 @@ pub async fn capture(context: &Context, args: &Args) -> Result<Content> {
   };
   for part in extras {
     if included.insert(&part.path) {
-      match assembly.source(part) {
-        Ok(_) => parts.push(part.clone()),
+      match assembly.check_source(part) {
+        Ok(()) => parts.push(part.clone()),
         Err(error) => {
           notes.push(json!({"occurrence": occurrence(part), "issue": error.to_string()}))
         }
@@ -652,7 +758,12 @@ pub async fn measure(context: &Context, args: &Args) -> Result<String> {
     let mut sources = HashMap::new();
     let mut faces = Vec::new();
     for (part, face_id) in [first, second].into_iter().zip(face_ids) {
-      let source = assembly.source(part).map(|source| (source, part.part_id()));
+      let source = if assembly.exported.is_some() {
+        Ok((None, part.path_text()))
+      } else {
+        let source = assembly.source(part);
+        source.map(|source| (Some(source), part.part_id().into()))
+      };
       let found = match source {
         Ok(key) => {
           let read = match sources.entry(key) {
@@ -676,7 +787,10 @@ pub async fn measure(context: &Context, args: &Args) -> Result<String> {
     }
     if let [a, b] = faces.as_slice() {
       measurements["cadFaces"] = json!(faces);
-      if let Some(result) = analytic(a, b) {
+      if let Some(mut result) = analytic(a, b) {
+        if assembly.exported.is_some() {
+          result["method"] = json!("Planes and cylinders fitted to the exported mesh");
+        }
         measurements["analytic"] = result;
       } else {
         issues.push(
@@ -703,8 +817,8 @@ async fn gap(
   second: &PlacedPart,
   face_ids: [&str; 2],
 ) -> Result<Value> {
-  assembly.source(first)?;
-  assembly.source(second)?;
+  assembly.check_source(first)?;
+  assembly.check_source(second)?;
   let mut parts = vec![first.clone()];
   if first.path != second.path {
     parts.push(second.clone());

@@ -18,6 +18,7 @@ mod inspection;
 mod interference;
 mod mass;
 mod mate;
+mod model;
 mod organize;
 mod parts;
 mod partstudio;
@@ -27,7 +28,8 @@ mod section;
 mod sketch;
 mod variable;
 
-use std::sync::Arc;
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use rmcp::model::ContentBlock;
@@ -35,9 +37,10 @@ use serde_json::{Map, Value};
 use tokio::sync::Semaphore;
 
 use self::errors::{describe_error, describe_plainly, is_quota_exhausted, shorten};
+use self::model::Model;
 use crate::api::Ids;
 use crate::api::client::OnshapeClient;
-use crate::browser::Browser;
+use crate::browser::{Browser, ExportedFile};
 use crate::error::{Error, Result};
 use crate::json::{Json, truthy};
 
@@ -61,6 +64,10 @@ pub struct Context {
   pub export_waits: Vec<Duration>,
   /// Runs tools that use the Onshape page.
   pub browser: Arc<Browser>,
+  /// Files that the browser exported and that weren't saved yet, by ID.
+  pub exports: Mutex<VecDeque<(String, ExportedFile)>>,
+  /// What the browser exported to work on, oldest first.
+  pub models: Mutex<VecDeque<Model>>,
 }
 
 impl Context {
@@ -154,7 +161,25 @@ pub fn has_browser_route(name: &str, arguments: &Args) -> bool {
     | "get_bounding_box"
     | "get_part_outline"
     | "explain_feature"
+    | "export_part_studio"
+    | "export_assembly"
+    | "get_assembly"
+    | "get_assembly_positions"
+    | "check_assembly_interference"
+    | "check_hole_fit"
+    | "compare_assembly"
+    | "inspect_assembly_occurrence"
+    | "capture_occurrence_view"
+    | "measure_occurrence_faces"
+    | "capture_part_studio_screenshot"
+    | "capture_assembly_screenshot"
+    | "capture_highlighted_screenshot"
     | "get_elements" => true,
+    // The page doesn't say where the section of a named view is.
+    "capture_section_screenshot" => arguments.text("namedView").is_empty(),
+    "download_export" => arguments
+      .text("translationId")
+      .starts_with(export::BROWSER_ID),
     // The page doesn't show when a document was created.
     "list_documents" => arguments.text("sortBy") != "createdAt",
     "apply_folders" => truthy(arguments.at("checkOnly")),

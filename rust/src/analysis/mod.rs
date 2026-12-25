@@ -5,6 +5,7 @@ pub mod attention;
 pub mod compare;
 pub mod connections;
 pub mod explain;
+pub mod exported;
 pub mod face_cs;
 pub mod face_gap;
 pub mod folders;
