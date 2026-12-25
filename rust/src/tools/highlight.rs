@@ -84,7 +84,7 @@ async fn capture_or_fail(context: &Context, args: &Args) -> Result<Content> {
   let made = if chosen.is_empty() {
     Default::default()
   } else if in_browser {
-    context.browser.measure(ids, &chosen, false).await?
+    context.browser.measure(ids, &chosen, false, false).await?
   } else {
     history.measure(ids, &chosen, -1).await?
   };

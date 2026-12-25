@@ -26,6 +26,7 @@ mod reasons;
 mod rename;
 mod section;
 mod sketch;
+mod step;
 mod variable;
 
 use std::collections::VecDeque;
@@ -174,7 +175,20 @@ pub fn has_browser_route(name: &str, arguments: &Args) -> bool {
     | "capture_part_studio_screenshot"
     | "capture_assembly_screenshot"
     | "capture_highlighted_screenshot"
+    | "create_sketch_rectangle"
+    | "create_sketch_circle"
+    | "create_sketch_line"
+    | "create_sketch_arc"
+    | "create_extrude"
+    | "create_thicken"
+    | "create_revolve"
+    | "create_fillet"
+    | "create_chamfer"
+    | "create_linear_pattern"
+    | "create_circular_pattern"
+    | "create_boolean"
     | "get_elements" => true,
+    "edit_feature" => arguments.text("elementType") != "ASSEMBLY",
     // The page doesn't say where the section of a named view is.
     "capture_section_screenshot" => arguments.text("namedView").is_empty(),
     "download_export" => arguments
@@ -243,6 +257,23 @@ pub async fn call(context: &Context, name: &str, args: &Args) -> Result<Content>
       ". Check the variable expression format (e.g., '0.75 in').",
     ),
 
+    "edit_feature" if !c.client.api_enabled() => report_named(name, step::edit(c, args).await),
+    "create_sketch_rectangle"
+    | "create_sketch_circle"
+    | "create_sketch_line"
+    | "create_sketch_arc"
+    | "create_extrude"
+    | "create_thicken"
+    | "create_revolve"
+    | "create_fillet"
+    | "create_chamfer"
+    | "create_linear_pattern"
+    | "create_circular_pattern"
+    | "create_boolean"
+      if !c.client.api_enabled() =>
+    {
+      report_named(name, step::create(c, name, args).await)
+    }
     "create_sketch_rectangle"
     | "create_sketch_circle"
     | "create_sketch_line"

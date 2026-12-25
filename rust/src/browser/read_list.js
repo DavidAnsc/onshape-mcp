@@ -64,7 +64,8 @@ return (async () => {
         depth: parseFloat(indent),
         top: row.getBoundingClientRect().top + box.scrollTop,
         suppressed: row.classList.contains("suppressed"),
-        broken: icons(row).some((icon) => icon.includes("error")),
+        broken: row.classList.contains("ns-list-item-error")
+          || icons(row).some((icon) => icon.includes("error")),
       });
     }
   });

@@ -1365,7 +1365,7 @@
      "items": {
       "type": "string"
      },
-     "description": "Deterministic IDs of edges to fillet"
+     "description": "Deterministic IDs of edges to fillet, from get_body_details with includeEdges"
     },
     "variableRadius": {
      "type": "string",
@@ -1413,7 +1413,7 @@
      "items": {
       "type": "string"
      },
-     "description": "Deterministic IDs of edges to chamfer"
+     "description": "Deterministic IDs of edges to chamfer, from get_body_details with includeEdges"
     },
     "variableDistance": {
      "type": "string",
@@ -2064,7 +2064,7 @@
  },
  {
   "name": "get_body_details",
-  "description": "Get face-level geometry details for all parts in a Part Studio. Returns face deterministic IDs, surface types (PLANE, CYLINDER, etc.), and for planar faces: normal vectors and origin points. Use face IDs with mate connector tools.",
+  "description": "Get face-level geometry details for all parts in a Part Studio. Returns face deterministic IDs, surface types (PLANE, CYLINDER, etc.), and for planar faces: normal vectors and origin points. Use face IDs with mate connector tools. With includeEdges, also returns edge IDs for create_fillet and create_chamfer.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -2079,6 +2079,11 @@
     "elementId": {
      "type": "string",
      "description": "Part Studio element ID"
+    },
+    "includeEdges": {
+     "type": "boolean",
+     "description": "Also list the edges with their IDs and end points in inches. Only works with the API off",
+     "default": false
     }
    },
    "required": [
@@ -2262,7 +2267,7 @@
  },
  {
   "name": "edit_feature",
-  "description": "Change dimensions or options of an existing feature without recreating it, e.g. an extrude's depth. Get parameter IDs from get_feature_outline. Can't change which geometry is selected, edit sketch entities, or edit most mates.",
+  "description": "Change dimensions or options of an existing feature without recreating it, e.g. an extrude's depth. Get parameter IDs from get_feature_outline. With the API off, it only works on features this server made, and the parameters are the arguments of the tool that made them. Can't change which geometry is selected, edit sketch entities, or edit most mates.",
   "inputSchema": {
    "type": "object",
    "properties": {
