@@ -20,7 +20,10 @@ async fn outline_in_browser(context: &Context, args: &Args) -> Result<String> {
   let feature_list = read_features(context, ids).await?;
   let names = context.browser.part_names(ids).await?;
   let feature_ids = feature_ids(&feature_list)?;
-  let measured = context.browser.measure(ids, &feature_ids, false).await?;
+  let measured = context
+    .browser
+    .measure(ids, &feature_ids, false, false)
+    .await?;
   let mut outline = format_part_outline(&measured, &names, &feature_list, None);
   if args.get("includeAssemblies").is_none_or(truthy) {
     outline.push_str("\n\nAPI access adds which assemblies use each part.");

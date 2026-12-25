@@ -44,8 +44,8 @@ const REQUEST: &str = "return document.querySelector(
 
 const CANCEL: &str = "return document.querySelector('#feature-dialog .ns-dialog-button-cancel')";
 
-/// Opens the notices, and returns what the probe printed or why it failed.
-const OUTPUT: &str = "const [id] = arguments;
+/// Opens the notices, and returns what a request printed or why it failed.
+const OUTPUT: &str = "const [id, always] = arguments;
   const open = [...document.querySelectorAll('input[placeholder=\"Filter notices\"]')]
     .some((filter) => filter.getClientRects().length);
   if (!open) {
@@ -59,8 +59,20 @@ const OUTPUT: &str = "const [id] = arguments;
   const text = [...document.querySelectorAll('.part-studio-console-output')]
     .map((output) => output.textContent).find((text) => text.includes(`|${id}>MCP`));
   if (text) return { text };
+  const wrong = document.querySelector('#feature-dialog [data-parameter-id=request] .os-invalid-textbox');
+  self.requestWrong = wrong ? self.requestWrong || Date.now() : 0;
+  if (wrong && Date.now() - self.requestWrong > 2000) {
+    return { problem: wrong.dataset.automationTooltipText || 'Onshape refused the request' };
+  }
+  // A step always prints its error, which can arrive a little later.
   const failed = document.querySelector('.os-list-item.edited.ns-list-item-error');
-  return failed ? { problem: 'the probe failed in this model' } : null";
+  return failed && !always ? { problem: 'the probe failed in this model' } : null";
+
+/// A text that no other request has.
+pub(super) fn new_id() -> String {
+  let now = SystemTime::now().duration_since(UNIX_EPOCH);
+  format!("{:x}", now.unwrap_or_default().as_nanos())
+}
 
 /// The JSON between the marks of a request. None if it is cut off or from another request.
 fn read_output(text: &str, id: &str) -> Option<Value> {
@@ -72,17 +84,19 @@ fn read_output(text: &str, id: &str) -> Option<Value> {
 impl Browser {
   /// Measure every part, and the faces that some features made. Lengths are in meters.
   ///
-  /// The result is like that of `HistoryManager::measure`. `surfaces` adds each body's faces.
+  /// The result is like that of `HistoryManager::measure`. `surfaces` adds each body's faces, and
+  /// `edges` its edges.
   pub async fn measure(
     self: &Arc<Self>,
     ids: Ids<'_>,
     feature_ids: &[&str],
     surfaces: bool,
+    edges: bool,
   ) -> Result<Value> {
     let mut job = self.open_tree(ids).await?;
     job.verify_element(ids, "partstudio").await?;
-    let measured = job.probe(feature_ids, surfaces).await;
-    let cancelled = job.cancel_probe().await;
+    let measured = job.probe(feature_ids, surfaces, edges).await;
+    let cancelled = job.cancel_custom(FEATURE).await;
     if cancelled.is_err() {
       // Without the page, the unfinished feature can't be added.
       job.close().await;
@@ -94,51 +108,62 @@ impl Browser {
 }
 
 impl Job<'_> {
-  async fn probe(&self, feature_ids: &[&str], surfaces: bool) -> Result<Value> {
-    if self.run(ROLLED_BACK, vec![]).await? == true {
-      return Err(failed(
-        "the rollback bar isn't at the end of the feature list, so the finished model can't be \
-         measured. Move it to the end first",
-      ));
-    }
-    if self.run(SEARCH, vec![]).await? != true {
-      return Err(failed(
-        "this tab has no tools to insert features. Measuring needs permission to edit the \
-         document",
-      ));
-    }
-    let Some(search) = self.element(SEARCH_BOX, vec![], SHORT).await? else {
-      return Err(failed("Onshape didn't open its tool search"));
-    };
-    search.send_keys(FEATURE).await.map_err(from_driver)?;
-    let Some(tool) = self.element(FOUND, vec![json!(FEATURE)], SHORT).await? else {
-      return Err(failed(format!(
-        "the custom feature '{FEATURE}' isn't in your Onshape toolbar. The server's README says \
-         how to add it"
-      )));
-    };
-    self.click(&tool).await?;
+  async fn probe(&self, feature_ids: &[&str], surfaces: bool, edges: bool) -> Result<Value> {
+    self.insert_custom(FEATURE).await?;
     let Some(input) = self.element(REQUEST, vec![], SHORT).await? else {
       return Err(failed(format!("Onshape didn't open '{FEATURE}'")));
     };
-    let now = SystemTime::now().duration_since(UNIX_EPOCH);
-    let id = format!("{:x}", now.unwrap_or_default().as_nanos());
-    let request = json!({"id": id, "features": feature_ids, "surfaces": surfaces});
+    let id = new_id();
+    let request = json!({"id": id, "features": feature_ids, "surfaces": surfaces, "edges": edges});
     // Enter would accept the dialog, and Tab only leaves the box.
     let typed = input.send_keys(request.to_string() + Key::Tab).await;
     typed.map_err(from_driver)?;
-    let Some(output) = self.wait(OUTPUT, vec![json!(id)], LONG).await? else {
-      return Err(failed("the probe didn't answer in time"));
+    self.answer(&id, false).await
+  }
+
+  /// Wait for what a custom feature prints for a request.
+  ///
+  /// `always` says that it prints something even if it fails.
+  pub(super) async fn answer(&self, id: &str, always: bool) -> Result<Value> {
+    let arguments = vec![json!(id), json!(always)];
+    let Some(output) = self.wait(OUTPUT, arguments, LONG).await? else {
+      return Err(failed("the custom feature didn't answer in time"));
     };
     if let Some(problem) = output["problem"].as_str() {
       return Err(failed(problem));
     }
     let text = output["text"].as_str().unwrap_or("");
-    read_output(text, &id).ok_or_else(|| failed("the probe's answer is incomplete"))
+    read_output(text, id).ok_or_else(|| failed("the custom feature's answer is incomplete"))
+  }
+
+  /// Open the dialog of a custom feature, at the end of the feature list.
+  pub(super) async fn insert_custom(&self, feature: &str) -> Result<()> {
+    if self.run(ROLLED_BACK, vec![]).await? == true {
+      return Err(failed(
+        "the rollback bar isn't at the end of the feature list, so this can't use the \
+         finished model. Move it to the end first",
+      ));
+    }
+    if self.run(SEARCH, vec![]).await? != true {
+      return Err(failed(
+        "this tab has no tools to insert features. This needs permission to edit the document",
+      ));
+    }
+    let Some(search) = self.element(SEARCH_BOX, vec![], SHORT).await? else {
+      return Err(failed("Onshape didn't open its tool search"));
+    };
+    search.send_keys(feature).await.map_err(from_driver)?;
+    let Some(tool) = self.element(FOUND, vec![json!(feature)], SHORT).await? else {
+      return Err(failed(format!(
+        "the custom feature '{feature}' isn't in your Onshape toolbar, or its version there is too old. The server's README says \
+         how to add or update it"
+      )));
+    };
+    self.click(&tool).await
   }
 
   /// Close the dialog without adding the feature.
-  async fn cancel_probe(&self) -> Result<()> {
+  pub(super) async fn cancel_custom(&self, feature: &str) -> Result<()> {
     if let Some(button) = self.element(CANCEL, vec![], Duration::ZERO).await? {
       self.click(&button).await?;
     } else {
@@ -148,8 +173,8 @@ impl Job<'_> {
     let closed = self.wait(closed, vec![], SHORT).await?;
     closed.map(drop).ok_or_else(|| {
       failed(format!(
-        "the '{FEATURE}' dialog didn't close, so the browser was stopped. If the feature list has \
-         an '{FEATURE}', delete it"
+        "the '{feature}' dialog didn't close, so the browser was stopped. Check the end of the \
+         feature list for an unwanted '{feature}'"
       ))
     })
   }

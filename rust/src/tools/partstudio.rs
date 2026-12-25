@@ -10,8 +10,8 @@ use crate::analysis::METERS_TO_INCHES;
 use crate::analysis::explain::limits;
 use crate::analysis::geometry::Vec3;
 use crate::api::partstudio::PartStudioManager;
-use crate::error::Result;
-use crate::json::Json;
+use crate::error::{Error, Result};
+use crate::json::{Json, truthy};
 use crate::pyfmt;
 
 pub async fn create(context: &Context, args: &Args) -> Result<String> {
@@ -122,7 +122,7 @@ fn body_details(measured: &Value) -> Value {
   let bodies = measured.at("bodies").as_object().into_iter().flatten();
   let bodies = bodies.map(|(id, body)| {
     let faces: Vec<Value> = body.list("surfaces").iter().map(face).collect();
-    json!({"id": id, "type": body.at("type"), "faces": faces})
+    json!({"id": id, "type": body.at("type"), "faces": faces, "edges": body.at("edges")})
   });
   json!({"bodies": bodies.collect::<Vec<_>>()})
 }
@@ -130,7 +130,7 @@ fn body_details(measured: &Value) -> Value {
 pub async fn get_bounding_box(context: &Context, args: &Args) -> Result<String> {
   let ids = ids(args)?;
   if !context.client.api_enabled() {
-    let measured = context.browser.measure(ids, &[], false).await?;
+    let measured = context.browser.measure(ids, &[], false, false).await?;
     let Some(bounds) = solid_bounds(&measured) else {
       return Ok("No solid parts found in Part Studio".into());
     };
@@ -200,6 +200,27 @@ fn read_cuboid(faces: &[(String, Vec3, Vec3)]) -> Option<Cuboid> {
   Some(found)
 }
 
+/// An edge that the browser measured in meters.
+fn describe_edge(edge: &Value) -> String {
+  let point = |key: &str| {
+    let part = |i: usize| edge.at(key)[i].as_f64().unwrap_or(0.0) * METERS_TO_INCHES;
+    // Adding 0 turns -0 into 0.
+    let [x, y, z] = [0, 1, 2].map(|i| (part(i) * 1e4).round() / 1e4 + 0.0);
+    format!("({x}, {y}, {z})")
+  };
+  let (id, kind) = (edge.text("id"), edge.text("kind").to_lowercase());
+  let mut line = format!(
+    "  Edge `{id}`: {kind} | from {} to {}",
+    point("start"),
+    point("end")
+  );
+  if let Some(radius) = edge.at("radius").as_f64() {
+    let radius = (radius * METERS_TO_INCHES * 1e4).round() / 1e4;
+    line.push_str(&format!(" | radius={radius} | center={}", point("center")));
+  }
+  line + " in"
+}
+
 fn describe_body(body: &Value) -> String {
   let faces = body.list("faces");
   let is_kind =
@@ -257,6 +278,7 @@ fn describe_body(body: &Value) -> String {
     }
     lines.push(line);
   }
+  lines.extend(body.list("edges").iter().map(describe_edge));
   if cuboid.is_some() {
     lines.push(String::new());
     lines.push(
@@ -273,16 +295,28 @@ fn describe_body(body: &Value) -> String {
 
 pub async fn get_body_details(context: &Context, args: &Args) -> Result<String> {
   let ids = ids(args)?;
+  let edges = truthy(args.at("includeEdges"));
   let result = if context.client.api_enabled() {
+    if edges {
+      return Err(Error::value(
+        "includeEdges only works with the API off. Use eval_featurescript to find edges",
+      ));
+    }
     PartStudioManager(&context.client)
       .get_body_details(ids)
       .await?
   } else {
-    body_details(&context.browser.measure(ids, &[], true).await?)
+    body_details(&context.browser.measure(ids, &[], true, edges).await?)
   };
   let bodies = result.list("bodies");
   if bodies.is_empty() {
     return Ok("No bodies found in Part Studio.".into());
+  }
+  if edges && bodies[0].at("edges").is_null() {
+    return Err(Error::other(
+      "BrowserError",
+      "the installed 'MCP probe' is too old to list edges. The server's README says how to update it",
+    ));
   }
   let list: Vec<String> = bodies.iter().map(describe_body).collect();
   Ok(format!(

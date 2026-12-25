@@ -27,10 +27,10 @@ impl Job<'_> {
     loop {
       let rows = self.run(READ, vec![]).await?;
       // Where a row is drawn can shift a little.
-      let names = |rows: &Value| -> Vec<(Value, Value)> {
+      let names = |rows: &Value| -> Vec<[Value; 3]> {
         let rows = rows.as_array().into_iter().flatten();
         rows
-          .map(|row| (row["id"].clone(), row["name"].clone()))
+          .map(|row| ["id", "name", "broken"].map(|key| row[key].clone()))
           .collect()
       };
       if !last.is_null() && names(&rows) == names(&last) {

@@ -34,6 +34,8 @@ The schemas are in `rust/tools.json`, and `rust/src/server.rs` serves them over 
 
 **Measuring** (`rust/src/browser/probe.rs`): the "MCP probe" custom feature in `rust/src/browser/scripts/mcp_tools.fs` prints measurements from its dialog, which is always cancelled. Onshape runs the installed copy, so after changing the script, update it in Onshape and create a new version.
 
+**Modeling** (`rust/src/browser/step.rs`): without REST, the sketch and feature tools and `edit_feature` use the "MCP step" custom feature from the same script. Its dialog takes one map of FeatureScript expressions, written in `rust/src/tools/step.rs`, and is only accepted if the preview worked. A new kind of step needs its values in `shape` there, and a branch in `takeStep` in the script.
+
 **Exporting** (`rust/src/browser/export.rs`): without REST, positions, screenshots and interference come from a glTF export. `rust/src/analysis/exported.rs` turns it into the same assembly definition and meshes that the REST route uses, and `rust/src/tools/model.rs` remembers the last ones by state ID.
 
 **Units**: tool inputs and outputs are inches and degrees, while Onshape's transforms and geometry are in meters. Transforms are 16-element row-major matrices.

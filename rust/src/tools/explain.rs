@@ -54,7 +54,7 @@ async fn explain_in_browser(context: &Context, args: &Args) -> Result<Content> {
   let index = features.iter().position(|f| f.at("featureId") == id);
   let index = index.ok_or_else(|| Error::value(format!("no feature with ID {id}")))?;
   let names = context.browser.part_names(ids).await?;
-  let measured = context.browser.measure(ids, &[id], false).await?;
+  let measured = context.browser.measure(ids, &[id], false, false).await?;
   let mut lines = describe_feature(&feature_list, index);
   let faces = describe_change(&measured, &measured, id, &names);
   if faces.is_empty() {

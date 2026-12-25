@@ -64,7 +64,7 @@ With REST disabled, `list_documents`, `search_documents`, `get_document` and `ge
 
 With REST disabled, `get_variables` can read names, expressions, and descriptions from a standalone Variable Studio table. The REST route covers other tab types and tables whose values the browser cannot verify. `get_features` and `get_feature_outline` can read the feature tree, folders, names, types, IDs, and visible states. The REST route adds feature parameters, references, and created geometry. `get_assembly_features` and `get_assembly_outline` read the visible instance and mate tree, with mate types, in browser mode. The REST route adds mate endpoints, hardware details, and group membership. `get_parts` reads part names and IDs when the browser can verify the complete Parts list. The REST route adds body type and state.
 
-With REST disabled, `get_body_details`, `get_bounding_box`, `get_part_outline` and `explain_feature` measure the model with a custom feature. See [Measuring](#measuring) for its one-time setup. `get_part_outline` leaves out which assemblies use each part. `explain_feature` only describes the faces a feature made that are still in the finished model. `eval_featurescript` always uses REST.
+With REST disabled, `get_body_details`, `get_bounding_box`, `get_part_outline` and `explain_feature` measure the model with a custom feature. See [Custom features](#custom-features) for its one-time setup. `get_body_details` can also list edges with `includeEdges`. `get_part_outline` leaves out which assemblies use each part. `explain_feature` only describes the faces a feature made that are still in the finished model. `eval_featurescript` always uses REST.
 
 With REST disabled, `export_part_studio` and `export_assembly` use the page's export dialog, and `download_export` saves the file. The server keeps the last five exports until they are saved or it restarts.
 
@@ -87,13 +87,22 @@ With REST disabled, these tools export the tab as glTF and work on that file: `g
   and the tab is put back as it was.
 - It won't start if less memory is free than `ONSHAPE_BROWSER_MAX_MB`.
 
-#### Measuring
+With REST disabled, the sketch and feature tools add steps with the custom feature "MCP step", and `edit_feature` changes them. The differences from REST are:
 
-The measuring tools open the custom feature "MCP probe", read what its preview prints, and cancel it, so nothing is added to your model. They need permission to edit the document, and the rollback bar at the end of the feature list. To install the feature with the account that the server signs in with:
+- New features show up as "MCP step" features, not as Onshape's own sketches and extrudes. You can't drag them or draw in them. To change one by hand, edit the text in its dialog.
+- A step is only added if its preview works. If it fails, the model stays as it was.
+- Steps remember edges and parts by the feature that made them, their direction and their place among similar ones. They follow changed dimensions. If the number of similar edges changes, the step shows an error instead of picking another edge.
+- `edit_feature` only works on these steps. Their values are named like the arguments of the tool that made them, and can use variables, such as `#width / 2`. It says which later features broke, but doesn't undo the change.
+
+#### Custom features
+
+The measuring tools open the custom feature "MCP probe", read what its preview prints, and cancel it, so nothing is added to your model. The modeling tools add "MCP step". Both need permission to edit the document, and the rollback bar at the end of the feature list. To install them with the account that the server signs in with:
 
 1. In a new Onshape document, create a Feature Studio. Replace its contents with [`mcp_tools.fs`](rust/src/browser/scripts/mcp_tools.fs) and click **Commit**.
 2. Create a version of that document.
-3. Open any Part Studio, and choose **Add custom features** in the toolbar's custom features menu. Under **Other documents**, paste the document's URL, search, open the result and click **MCP probe**.
+3. Open any Part Studio, and choose **Add custom features** in the toolbar's custom features menu. Under **Other documents**, paste the document's URL, search, open the result and click **MCP probe** and **MCP step**.
+
+After `mcp_tools.fs` changes, replace the Feature Studio's contents, commit, and create another version. Then right-click **MCP probe** in the custom features menu and choose the update for that document. Steps that are already in a model keep the version they were made with.
 
 ## Getting Onshape API Keys
 
