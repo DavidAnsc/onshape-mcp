@@ -153,8 +153,8 @@ async fn stdio_serves_tools() {
     ("list_documents", json!({"sortBy": "createdAt"})),
     ("create_document", json!({"name": "Test"})),
     (
-      "get_body_details",
-      json!({"documentId": "d", "workspaceId": "w", "elementId": "e"}),
+      "eval_featurescript",
+      json!({"documentId": "d", "workspaceId": "w", "elementId": "e", "script": "s"}),
     ),
     (
       "get_face_coordinate_system",

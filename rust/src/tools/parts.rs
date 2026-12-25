@@ -1,6 +1,7 @@
 //! Tool that outlines the parts of a Part Studio.
 
 use indexmap::IndexMap;
+use serde_json::Value;
 
 use super::errors::describe_error;
 use super::organize::feature_ids;
@@ -14,7 +15,30 @@ use crate::api::{Ids, gather};
 use crate::error::Result;
 use crate::json::truthy;
 
+async fn outline_in_browser(context: &Context, args: &Args) -> Result<String> {
+  let ids = ids(args)?;
+  let feature_list = read_features(context, ids).await?;
+  let names = context.browser.part_names(ids).await?;
+  let feature_ids = feature_ids(&feature_list)?;
+  let measured = context.browser.measure(ids, &feature_ids, false).await?;
+  let mut outline = format_part_outline(&measured, &names, &feature_list, None);
+  if args.get("includeAssemblies").is_none_or(truthy) {
+    outline.push_str("\n\nAPI access adds which assemblies use each part.");
+  }
+  Ok(outline)
+}
+
+/// The Part Studio's features as the page lists them.
+pub async fn read_features(context: &Context, ids: Ids<'_>) -> Result<Value> {
+  let job = context.browser.open_tree(ids).await?;
+  let tree = job.read_element_tree(ids, "partstudio").await;
+  Ok(tree.map_err(|error| job.explain(error))?.feature_list())
+}
+
 pub async fn outline(context: &Context, args: &Args) -> Result<String> {
+  if !context.client.api_enabled() {
+    return outline_in_browser(context, args).await;
+  }
   let ids = ids(args)?;
   let feature_list = OrganizeManager(&context.client)
     .get_features(ids, ElementType::PartStudio)

@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::fmt;
 
-use serde_json::Value;
+use serde_json::{Map, Value, json};
 
 use crate::error::{Error, Result};
 use crate::json::{Json, truthy};
@@ -179,6 +179,25 @@ impl Tree {
     let mut all = Vec::new();
     add(&self.0, None, &mut all);
     all
+  }
+
+  /// The items like Onshape's API lists features, without what the page doesn't show.
+  pub fn feature_list(&self) -> Value {
+    let items = self.all().into_iter().map(|(node, _)| node);
+    let items: Vec<&Node> = items.filter(|node| !node.is_folder()).collect();
+    let features = items.iter().map(|node| {
+      json!({
+        "featureId": node.id,
+        "name": node.name,
+        "featureType": node.detail,
+        "suppressed": node.suppressed,
+      })
+    });
+    let broken = items.iter().filter(|node| node.broken);
+    let states: Map<String, Value> = broken
+      .map(|node| (node.id.clone(), json!({"featureStatus": "ERROR"})))
+      .collect();
+    json!({"features": features.collect::<Vec<_>>(), "featureStates": states})
   }
 
   fn find(&self, id: &str) -> Option<(&Node, Option<&Node>)> {
@@ -447,7 +466,6 @@ impl Tree {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use serde_json::json;
 
   fn row(id: &str, kind: &str, depth: i32, folder: bool) -> Value {
     let name = if folder {
@@ -468,6 +486,25 @@ mod tests {
       row("d", "feature", 0, false),
       row("e", "feature", 0, false),
     ]))
+  }
+
+  #[test]
+  fn lists_features_like_the_api() {
+    let mut broken = row("b", "feature", 19, false);
+    broken["broken"] = true.into();
+    let tree = Tree::parse(&json!([
+      row("a", "feature", 0, false),
+      row("F", "feature", 0, true),
+      broken,
+    ]));
+    let list = tree.feature_list();
+    let features = list.list("features").iter();
+    let ids: Vec<&str> = features.map(|f| f.text("featureId")).collect();
+    assert_eq!(ids, ["a", "b"]);
+    assert_eq!(
+      list["featureStates"],
+      json!({"b": {"featureStatus": "ERROR"}})
+    );
   }
 
   #[test]

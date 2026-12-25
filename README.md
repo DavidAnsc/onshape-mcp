@@ -64,6 +64,8 @@ With REST disabled, `list_documents`, `search_documents`, `get_document` and `ge
 
 With REST disabled, `get_variables` can read names, expressions, and descriptions from a standalone Variable Studio table. The REST route covers other tab types and tables whose values the browser cannot verify. `get_features` and `get_feature_outline` can read the feature tree, folders, names, types, IDs, and visible states. The REST route adds feature parameters, references, and created geometry. `get_assembly_features` and `get_assembly_outline` read the visible instance and mate tree, with mate types, in browser mode. The REST route adds mate endpoints, hardware details, and group membership. `get_parts` reads part names and IDs when the browser can verify the complete Parts list. The REST route adds body type and state.
 
+With REST disabled, `get_body_details`, `get_bounding_box`, `get_part_outline` and `explain_feature` measure the model with a custom feature. See [Measuring](#measuring) for its one-time setup. `get_part_outline` leaves out which assemblies use each part. `explain_feature` only describes the faces a feature made that are still in the finished model, without a picture. `eval_featurescript` always uses REST.
+
 `get_folders` and `apply_folders` use the Onshape page. `apply_folders` with `checkOnly` can preview changes in browser mode. Applying changes requires REST for save checks, verification, and rollback.
 
 - The browser signs in by itself, and again whenever Onshape ends the session. If a sign-in fails,
@@ -74,6 +76,14 @@ With REST disabled, `get_variables` can read names, expressions, and description
 - The browser closes 30 seconds after the last call. If it reaches its memory limit, it is stopped,
   and the tab is put back as it was.
 - It won't start if less memory is free than `ONSHAPE_BROWSER_MAX_MB`.
+
+#### Measuring
+
+The measuring tools open the custom feature "MCP probe", read what its preview prints, and cancel it, so nothing is added to your model. They need permission to edit the document, and the rollback bar at the end of the feature list. To install the feature with the account that the server signs in with:
+
+1. In a new Onshape document, create a Feature Studio. Replace its contents with [`mcp_tools.fs`](rust/src/browser/scripts/mcp_tools.fs) and click **Commit**.
+2. Create a version of that document.
+3. Open any Part Studio, and choose **Add custom features** in the toolbar's custom features menu. Under **Other documents**, paste the document's URL, search, open the result and click **MCP probe**.
 
 ## Getting Onshape API Keys
 
@@ -213,7 +223,7 @@ All sketch tools support `plane` (Front/Top/Right) and `name` parameters. Dimens
 - `rust/src/server.rs` loads the tool schemas from `rust/tools.json` and handles MCP requests.
 - `rust/src/tools/` implements the tool handlers.
 - `rust/src/api/` wraps Onshape REST calls. `rust/src/builders/` builds feature JSON, and `rust/src/analysis/` computes model geometry and relationships.
-- `rust/src/browser/` drives Chrome for folder operations.
+- `rust/src/browser/` drives Chrome to read, measure and organize without REST.
 - `parity/cases/` holds tool calls and mock Onshape responses for regression testing.
 
 ## Examples
